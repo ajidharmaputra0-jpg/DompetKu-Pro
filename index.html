@@ -1359,16 +1359,13 @@
             if (idx === -1) return;
             pushRecoverySnapshot('Sebelum Hapus Transaksi');
             const tx = txs[idx];
-            const srcWallet = (appState.wallets || []).find((w) => w.id === tx.walletId);
             const amt = Number(tx.amount) || 0;
-            if (srcWallet) {
-                if (tx.type === 'income') srcWallet.balance = (Number(srcWallet.balance) || 0) - amt;
-                else if (tx.type === 'expense') srcWallet.balance = (Number(srcWallet.balance) || 0) + amt;
-                else if (tx.type === 'transfer') {
-                    srcWallet.balance = (Number(srcWallet.balance) || 0) + amt;
-                    const dstWallet = (appState.wallets || []).find((w) => w.id === tx.targetWalletId);
-                    if (dstWallet) dstWallet.balance = (Number(dstWallet.balance) || 0) - amt;
-                }
+            // Pengeluaran dan pemasukan tidak mengubah saldo Dompet & Rekening; hanya transfer antar dompet yang mengembalikan saldo
+            if (tx.type === 'transfer') {
+                const srcWallet = (appState.wallets || []).find((w) => w.id === tx.walletId);
+                const dstWallet = (appState.wallets || []).find((w) => w.id === tx.targetWalletId);
+                if (srcWallet) srcWallet.balance = (Number(srcWallet.balance) || 0) + amt;
+                if (dstWallet) dstWallet.balance = (Number(dstWallet.balance) || 0) - amt;
             }
             txs.splice(idx, 1);
             await saveState(true);
@@ -1839,7 +1836,7 @@
                 const category = type === 'transfer' ? 'Transfer' : (document.getElementById('tx-category')?.value || 'Lainnya');
                 const date = document.getElementById('tx-date')?.value || new Date().toISOString().slice(0, 10);
                 const noteInput = (document.getElementById('tx-note')?.value || '').trim();
-                let walletId = document.getElementById('tx-wallet')?.value || '__auto_cash__';
+                const walletId = document.getElementById('tx-wallet')?.value || '';
                 const targetWalletId = document.getElementById('tx-target-wallet')?.value || '';
 
                 if (amount <= 0) {
@@ -1850,25 +1847,13 @@
                 if (!Array.isArray(appState.wallets)) appState.wallets = [];
                 if (!Array.isArray(appState.transactions)) appState.transactions = [];
 
-                if (walletId === '__auto_cash__' || !walletId) {
-                    let cashWallet = appState.wallets.find((w) => w.name === 'Kas Tunai');
-                    if (!cashWallet) {
-                        cashWallet = { id: `w_${Date.now()}`, name: 'Kas Tunai', type: 'Kas Tunai', balance: 0 };
-                        appState.wallets.push(cashWallet);
-                    }
-                    walletId = cashWallet.id;
-                }
-
-                const srcWallet = appState.wallets.find((w) => w.id === walletId);
-                if (srcWallet) {
-                    if (type === 'income') srcWallet.balance = (Number(srcWallet.balance) || 0) + amount;
-                    else if (type === 'expense') srcWallet.balance = (Number(srcWallet.balance) || 0) - amount;
-                    else if (type === 'transfer') {
-                        srcWallet.balance = (Number(srcWallet.balance) || 0) - amount;
-                        if (targetWalletId && targetWalletId !== walletId) {
-                            const dstWallet = appState.wallets.find((w) => w.id === targetWalletId);
-                            if (dstWallet) dstWallet.balance = (Number(dstWallet.balance) || 0) + amount;
-                        }
+                // Pengeluaran dan pemasukan tidak otomatis membuat atau mengurangi kartu di Dompet & Rekening
+                if (type === 'transfer') {
+                    const srcWallet = appState.wallets.find((w) => w.id === walletId);
+                    const dstWallet = appState.wallets.find((w) => w.id === targetWalletId);
+                    if (srcWallet) srcWallet.balance = (Number(srcWallet.balance) || 0) - amount;
+                    if (dstWallet && targetWalletId !== walletId) {
+                        dstWallet.balance = (Number(dstWallet.balance) || 0) + amount;
                     }
                 }
 

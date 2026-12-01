@@ -22,6 +22,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased selection:bg-emerald-500/20 selection:text-emerald-600">
     <!-- Toast Notification Container -->
@@ -1046,12 +1047,99 @@
         function loadLocalStateForRoom(code) {
             try {
                 const raw = localStorage.getItem(STORAGE_KEYS.STATE_PREFIX + code);
-                if (raw) return normalizeState(JSON.parse(raw));
-            } catch (_) {}
-            return createZeroInitialState();
+                if (!raw) return createZeroInitialState();
+                return normalizeState(JSON.parse(raw));
+            } catch (_) {
+                return createZeroInitialState();
+            }
         }
 
         let appState = loadLocalStateForRoom(currentRoomCode);
+
+        function saveState(pushToCloud = true) {
+            appState.updatedAt = new Date().toISOString();
+            try {
+                localStorage.setItem(STORAGE_KEYS.STATE_PREFIX + currentRoomCode, JSON.stringify(appState));
+            } catch (_) {}
+            if (pushToCloud && firebaseDb && !isApplyingRemoteSnapshot) {
+                setDoc(doc(firebaseDb, 'dompetku_rooms', currentRoomCode), appState, { merge: true }).catch(err => {
+                    console.warn('Cloud sync deferred:', err);
+                });
+            }
+        }
+
+        function updateRoomBadges() {
+            const labelEl = document.getElementById('sidebar-room-label');
+            const codeEl = document.getElementById('sidebar-room-code');
+            const mobileEl = document.getElementById('mobile-room-badge');
+            const settingsEl = document.getElementById('settings-room-code');
+            const roleBadge = document.getElementById('sidebar-role-badge');
+            const modalRolePill = document.getElementById('modal-room-role-pill');
+            const personalHint = document.getElementById('modal-personal-code-hint');
+            const sharedHint = document.getElementById('modal-shared-code-hint');
+
+            if (labelEl) labelEl.textContent = workspaceMode === 'shared' ? 'Ruang Sharing:' : 'Ruang Pribadi:';
+            if (codeEl) codeEl.textContent = currentRoomCode;
+            if (mobileEl) mobileEl.textContent = `Ruang: ${currentRoomCode}`;
+            if (settingsEl) settingsEl.textContent = currentRoomCode;
+            if (personalHint) personalHint.textContent = personalRoomCode;
+            if (sharedHint) sharedHint.textContent = sharedRoomCode;
+
+            const wsPersonalBtn = document.getElementById('ws-btn-personal');
+            const wsSharedBtn = document.getElementById('ws-btn-shared');
+            if (wsPersonalBtn && wsSharedBtn) {
+                if (workspaceMode === 'personal') {
+                    wsPersonalBtn.className = 'py-1.5 px-2 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 shadow-sm transition';
+                    wsSharedBtn.className = 'py-1.5 px-2 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 transition';
+                } else {
+                    wsSharedBtn.className = 'py-1.5 px-2 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 shadow-sm transition';
+                    wsPersonalBtn.className = 'py-1.5 px-2 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 transition';
+                }
+            }
+
+            const modalWsPersonal = document.getElementById('modal-ws-personal');
+            const modalWsShared = document.getElementById('modal-ws-shared');
+            if (modalWsPersonal && modalWsShared) {
+                const activeCls = 'py-2 px-3 rounded-xl text-xs font-bold border border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 text-left';
+                const inactiveCls = 'py-2 px-3 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-left';
+                modalWsPersonal.className = workspaceMode === 'personal' ? activeCls : inactiveCls;
+                modalWsShared.className = workspaceMode === 'shared' ? activeCls : inactiveCls;
+            }
+
+            const me = getCurrentMemberIdentity();
+            const isOwner = appState.ownerId === me.id;
+            if (roleBadge) roleBadge.textContent = isOwner ? 'Peran: Pembuat' : 'Peran: Pengikut';
+            if (modalRolePill) modalRolePill.textContent = isOwner ? 'Pembuat Ruang' : 'Pengikut Ruang';
+        }
+
+        function updateAccountUI() {
+            const titleEl = document.getElementById('settings-account-title');
+            const subEl = document.getElementById('settings-account-sub');
+            const loginBtn = document.getElementById('settings-login-btn');
+            const logoutBtn = document.getElementById('settings-logout-btn');
+            const modalStatus = document.getElementById('modal-google-status');
+            const modalBtn = document.getElementById('modal-google-btn');
+
+            const isSignedIn = currentGoogleUser && !currentGoogleUser.isAnonymous;
+            const me = getCurrentMemberIdentity();
+
+            if (isSignedIn) {
+                if (titleEl) titleEl.textContent = `${me.name} (${currentGoogleUser.email || 'Google'})`;
+                if (subEl) subEl.innerHTML = `Tersinkron ke Akun Google • Kode: <span id="settings-room-code" class="font-mono font-bold text-emerald-600">${escapeHtml(currentRoomCode)}</span>`;
+                if (loginBtn) loginBtn.classList.add('hidden');
+                if (logoutBtn) logoutBtn.classList.remove('hidden');
+                if (modalStatus) modalStatus.textContent = `Masuk sebagai ${currentGoogleUser.email || me.name}`;
+                if (modalBtn) modalBtn.innerHTML = `<i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Keluar</span>`;
+            } else {
+                if (titleEl) titleEl.textContent = me.name;
+                if (subEl) subEl.innerHTML = `Kode Ruang Sync: <span id="settings-room-code" class="font-mono font-bold text-emerald-600">${escapeHtml(currentRoomCode)}</span>`;
+                if (loginBtn) loginBtn.classList.remove('hidden');
+                if (logoutBtn) logoutBtn.classList.add('hidden');
+                if (modalStatus) modalStatus.textContent = 'Belum masuk — tiap akun Google punya ruang terpisah';
+                if (modalBtn) modalBtn.innerHTML = `<i data-lucide="log-in" class="w-3.5 h-3.5"></i><span>Login Google</span>`;
+            }
+            lucide.createIcons();
+        }
 
         function ensureCurrentMemberRegistered(stateObj) {
             const me = getCurrentMemberIdentity();
@@ -1071,288 +1159,160 @@
             };
         }
 
-        ensureCurrentMemberRegistered(appState);
-
-        function saveState(syncToCloud = true) {
-            appState.updatedAt = new Date().toISOString();
-            try {
-                localStorage.setItem(STORAGE_KEYS.STATE_PREFIX + currentRoomCode, JSON.stringify(appState));
-            } catch (_) {}
-
-            if (syncToCloud && firebaseDb && !isApplyingRemoteSnapshot) {
-                const roomRef = doc(firebaseDb, 'dompetku_rooms', currentRoomCode);
-                setDoc(roomRef, appState, { merge: true }).catch(err => {
-                    console.warn('Cloud sync warning:', err);
-                });
-            }
-        }
-
-        function setSyncIndicator(online, label) {
-            const dot = document.getElementById('sync-status-dot');
-            const txt = document.getElementById('sync-status-text');
-            if (dot) {
-                dot.className = online ? 'w-2 h-2 rounded-full bg-emerald-500' : 'w-2 h-2 rounded-full bg-amber-500';
-            }
-            if (txt) txt.textContent = label;
-        }
-
-        function subscribeToRoom(roomCode, { mergeLocalIfExists = false } = {}) {
-            if (!firebaseDb) return;
+        function subscribeToRoom(code) {
             if (unsubscribeRoomSnapshot) {
                 unsubscribeRoomSnapshot();
                 unsubscribeRoomSnapshot = null;
             }
+            if (!firebaseDb) return;
 
-            const roomRef = doc(firebaseDb, 'dompetku_rooms', roomCode);
-            unsubscribeRoomSnapshot = onSnapshot(roomRef, async (snap) => {
-                const me = getCurrentMemberIdentity();
+            const roomRef = doc(firebaseDb, 'dompetku_rooms', code);
+            getDoc(roomRef).then(snap => {
                 if (snap.exists()) {
-                    const remoteData = normalizeState(snap.data());
-                    if (Array.isArray(remoteData.kickedIds) && remoteData.kickedIds.includes(me.id) && remoteData.ownerId !== me.id) {
-                        showToast('Akses Anda ke ruang bersama ini telah dicabut oleh Pembuat Ruang.', 'error');
-                        workspaceMode = 'personal';
-                        localStorage.setItem(STORAGE_KEYS.WORKSPACE_MODE, 'personal');
+                    const remote = normalizeState(snap.data());
+                    const me = getCurrentMemberIdentity();
+                    if ((remote.kickedIds || []).includes(me.id) && remote.ownerId !== me.id) {
+                        showToast('Akses Anda ke ruang bersama ini telah dikeluarkan oleh pembuat ruang.', 'error');
                         sharedRoomCode = generateRandomRoomCode();
                         localStorage.setItem(STORAGE_KEYS.SHARED_ROOM, sharedRoomCode);
-                        currentRoomCode = personalRoomCode;
-                        appState = loadLocalStateForRoom(currentRoomCode);
-                        ensureCurrentMemberRegistered(appState);
-                        updateRoomBadges();
-                        renderAll();
-                        subscribeToRoom(currentRoomCode, { mergeLocalIfExists: false });
+                        if (workspaceMode === 'shared') {
+                            switchRoomCode(sharedRoomCode, false);
+                        }
                         return;
                     }
-
                     isApplyingRemoteSnapshot = true;
-                    if (mergeLocalIfExists && hasAnyFinancialContent(appState)) {
-                        appState = mergeFinancialStates(remoteData, appState);
-                        mergeLocalIfExists = false;
-                        isApplyingRemoteSnapshot = false;
-                        ensureCurrentMemberRegistered(appState);
-                        saveState(true);
-                    } else {
-                        appState = remoteData;
-                        ensureCurrentMemberRegistered(appState);
-                        localStorage.setItem(STORAGE_KEYS.STATE_PREFIX + roomCode, JSON.stringify(appState));
-                        isApplyingRemoteSnapshot = false;
-                    }
+                    appState = hasAnyFinancialContent(appState) && !hasAnyFinancialContent(remote)
+                        ? mergeFinancialStates(appState, remote)
+                        : normalizeState(remote);
+                    ensureCurrentMemberRegistered(appState);
+                    saveState(true);
+                    isApplyingRemoteSnapshot = false;
+                    updateRoomBadges();
                     renderAll();
-                    setSyncIndicator(true, 'Sinkronisasi Cloud Aktif');
                 } else {
                     ensureCurrentMemberRegistered(appState);
                     saveState(true);
-                    setSyncIndicator(true, 'Ruang Cloud Baru Dibuat');
                 }
-            }, (err) => {
-                console.warn('Firestore snapshot error:', err);
-                setSyncIndicator(false, 'Mode Offline (Tersimpan Lokal)');
+            }).catch(err => console.warn('Initial fetch warning:', err));
+
+            unsubscribeRoomSnapshot = onSnapshot(roomRef, snap => {
+                if (!snap.exists()) return;
+                const remote = normalizeState(snap.data());
+                const me = getCurrentMemberIdentity();
+                if ((remote.kickedIds || []).includes(me.id) && remote.ownerId !== me.id) {
+                    showToast('Anda telah dikeluarkan dari ruang bersama ini.', 'error');
+                    sharedRoomCode = generateRandomRoomCode();
+                    localStorage.setItem(STORAGE_KEYS.SHARED_ROOM, sharedRoomCode);
+                    if (workspaceMode === 'shared') {
+                        switchRoomCode(sharedRoomCode, false);
+                    }
+                    return;
+                }
+                isApplyingRemoteSnapshot = true;
+                appState = remote;
+                localStorage.setItem(STORAGE_KEYS.STATE_PREFIX + code, JSON.stringify(appState));
+                isApplyingRemoteSnapshot = false;
+                updateRoomBadges();
+                renderAll();
+            }, err => {
+                console.warn('Snapshot listener warning:', err);
             });
         }
 
-        async function initBuiltInFirebase() {
-            try {
-                const app = getApps().length ? getApps()[0] : initializeApp(BUILTIN_CLOUD_CONFIG);
-                firebaseDb = getFirestore(app);
-                firebaseAuth = getAuth(app);
-                await setPersistence(firebaseAuth, browserLocalPersistence);
+        function switchRoomCode(newCode, mergeCurrent = false) {
+            const cleanCode = String(newCode || '').trim().toUpperCase();
+            if (!cleanCode) return;
 
-                onAuthStateChanged(firebaseAuth, async (user) => {
-                    if (user && !user.isAnonymous) {
-                        const previousPersonalCode = personalRoomCode;
-                        const previousPersonalState = loadLocalStateForRoom(previousPersonalCode);
-
-                        currentGoogleUser = user;
-                        personalRoomCode = getGoogleUserRoomCode(user.uid);
-                        localStorage.setItem(STORAGE_KEYS.PERSONAL_ROOM, personalRoomCode);
-
-                        let personalState = loadLocalStateForRoom(personalRoomCode);
-                        if (!hasAnyFinancialContent(personalState) && hasAnyFinancialContent(previousPersonalState) && previousPersonalCode !== personalRoomCode) {
-                            personalState = mergeFinancialStates(personalState, previousPersonalState);
-                            localStorage.setItem(STORAGE_KEYS.STATE_PREFIX + personalRoomCode, JSON.stringify(personalState));
-                        }
-
-                        currentRoomCode = workspaceMode === 'shared' ? sharedRoomCode : personalRoomCode;
-                        localStorage.setItem(STORAGE_KEYS.ROOM_CODE, currentRoomCode);
-
-                        appState = loadLocalStateForRoom(currentRoomCode);
-                        ensureCurrentMemberRegistered(appState);
-                        updateAccountUI();
-                        updateRoomBadges();
-                        renderAll();
-                        subscribeToRoom(currentRoomCode, { mergeLocalIfExists: hasAnyFinancialContent(appState) });
-                    } else {
-                        currentGoogleUser = null;
-                        updateAccountUI();
-                        ensureCurrentMemberRegistered(appState);
-                        renderRoomMembers();
-                        if (!user) {
-                            signInAnonymously(firebaseAuth).catch(() => {});
-                        }
-                        subscribeToRoom(currentRoomCode, { mergeLocalIfExists: false });
-                    }
-                });
-            } catch (err) {
-                console.warn('Firebase init error:', err);
-                setSyncIndicator(false, 'Mode Lokal');
-            }
-        }
-
-        function updateAccountUI() {
-            const isLogged = Boolean(currentGoogleUser && !currentGoogleUser.isAnonymous);
-            const displayName = isLogged
-                ? (currentGoogleUser.displayName || currentGoogleUser.email || 'Akun Google')
-                : 'Pengguna Tamu';
-            const emailText = isLogged
-                ? (currentGoogleUser.email || 'Tersinkronisasi ke Cloud')
-                : 'Belum masuk — tiap akun Google punya ruang terpisah';
-
-            const settingsTitle = document.getElementById('settings-account-title');
-            const settingsSub = document.getElementById('settings-account-sub');
-            const settingsLoginBtn = document.getElementById('settings-login-btn');
-            const settingsLogoutBtn = document.getElementById('settings-logout-btn');
-            const modalStatus = document.getElementById('modal-google-status');
-            const modalBtn = document.getElementById('modal-google-btn');
-
-            if (settingsTitle) settingsTitle.textContent = displayName;
-            if (settingsSub) {
-                settingsSub.innerHTML = `${escapeHtml(emailText)} • Kode: <span id="settings-room-code" class="font-mono font-bold text-emerald-600">${escapeHtml(currentRoomCode)}</span>`;
-            }
-            if (settingsLoginBtn) settingsLoginBtn.classList.toggle('hidden', isLogged);
-            if (settingsLogoutBtn) settingsLogoutBtn.classList.toggle('hidden', !isLogged);
-            if (modalStatus) modalStatus.textContent = isLogged ? `${displayName} (${emailText})` : emailText;
-            if (modalBtn) {
-                modalBtn.innerHTML = isLogged
-                    ? `<i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Keluar</span>`
-                    : `<i data-lucide="log-in" class="w-3.5 h-3.5"></i><span>Login Google</span>`;
-                modalBtn.className = isLogged
-                    ? 'shrink-0 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5'
-                    : 'shrink-0 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5';
-            }
-            lucide.createIcons();
-        }
-
-        async function handleGoogleAuthAction() {
-            if (currentGoogleUser && !currentGoogleUser.isAnonymous) {
-                await logoutGoogleAccount();
-                return;
-            }
-            if (!firebaseAuth) {
-                showToast('Layanan Google Auth sedang dimuat, coba sesaat lagi.', 'error');
-                return;
-            }
-            try {
-                const provider = new GoogleAuthProvider();
-                await signInWithPopup(firebaseAuth, provider);
-                showToast('Berhasil masuk dengan Akun Google!');
-            } catch (err) {
-                const code = err?.code || '';
-                if (code === 'auth/unauthorized-domain') {
-                    showToast(`Domain (${window.location.hostname}) belum didaftarkan di Firebase Authorized Domains.`, 'error');
-                } else {
-                    showToast('Login Google dibatalkan atau gagal: ' + (code || err.message), 'error');
-                }
-            }
-        }
-
-        async function logoutGoogleAccount() {
-            if (!firebaseAuth) return;
-            try {
-                await signOut(firebaseAuth);
-                currentGoogleUser = null;
-                personalRoomCode = generateRandomRoomCode();
-                localStorage.setItem(STORAGE_KEYS.PERSONAL_ROOM, personalRoomCode);
-                workspaceMode = 'personal';
-                localStorage.setItem(STORAGE_KEYS.WORKSPACE_MODE, 'personal');
-                currentRoomCode = personalRoomCode;
-                appState = loadLocalStateForRoom(currentRoomCode);
-                ensureCurrentMemberRegistered(appState);
-                updateAccountUI();
-                updateRoomBadges();
-                renderAll();
-                showToast('Berhasil keluar dari Akun Google.');
-            } catch (_) {
-                showToast('Gagal keluar akun.', 'error');
-            }
-        }
-
-        function updateRoomBadges() {
-            const isShared = workspaceMode === 'shared';
-            currentRoomCode = isShared ? sharedRoomCode : personalRoomCode;
+            const previousSnapshot = mergeCurrent ? JSON.parse(JSON.stringify(appState)) : null;
+            currentRoomCode = cleanCode;
             localStorage.setItem(STORAGE_KEYS.ROOM_CODE, currentRoomCode);
 
-            const sideLabel = document.getElementById('sidebar-room-label');
-            if (sideLabel) sideLabel.textContent = isShared ? 'Ruang Sharing:' : 'Ruang Pribadi:';
-
-            document.getElementById('sidebar-room-code').textContent = currentRoomCode;
-            document.getElementById('mobile-room-badge').textContent = `${isShared ? 'Sharing' : 'Pribadi'}: ${currentRoomCode}`;
-            const settingsCodeEl = document.getElementById('settings-room-code');
-            if (settingsCodeEl) settingsCodeEl.textContent = `${currentRoomCode} (${isShared ? 'Sharing' : 'Pribadi'})`;
-
-            const btnPersonal = document.getElementById('ws-btn-personal');
-            const btnShared = document.getElementById('ws-btn-shared');
-            if (btnPersonal && btnShared) {
-                btnPersonal.className = !isShared
-                    ? 'py-1.5 px-2 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 shadow-sm transition'
-                    : 'py-1.5 px-2 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 transition';
-                btnShared.className = isShared
-                    ? 'py-1.5 px-2 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 shadow-sm transition'
-                    : 'py-1.5 px-2 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 transition';
+            if (workspaceMode === 'shared') {
+                sharedRoomCode = cleanCode;
+                localStorage.setItem(STORAGE_KEYS.SHARED_ROOM, cleanCode);
+            } else {
+                personalRoomCode = cleanCode;
+                localStorage.setItem(STORAGE_KEYS.PERSONAL_ROOM, cleanCode);
             }
 
-            const mPersonal = document.getElementById('modal-ws-personal');
-            const mShared = document.getElementById('modal-ws-shared');
-            if (mPersonal && mShared) {
-                mPersonal.className = !isShared
-                    ? 'py-2 px-3 rounded-xl text-xs font-bold border-2 border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 text-left'
-                    : 'py-2 px-3 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-left';
-                mShared.className = isShared
-                    ? 'py-2 px-3 rounded-xl text-xs font-bold border-2 border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 text-left'
-                    : 'py-2 px-3 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-left';
+            let loaded = loadLocalStateForRoom(cleanCode);
+            if (previousSnapshot && hasAnyFinancialContent(previousSnapshot)) {
+                loaded = mergeFinancialStates(loaded, previousSnapshot);
             }
-
-            const pHint = document.getElementById('modal-personal-code-hint');
-            const sHint = document.getElementById('modal-shared-code-hint');
-            if (pHint) pHint.textContent = personalRoomCode;
-            if (sHint) sHint.textContent = sharedRoomCode;
-
-            const syncInput = document.getElementById('sync-code-input');
-            if (syncInput) syncInput.value = sharedRoomCode;
-            renderRoomMembers();
+            appState = loaded;
+            ensureCurrentMemberRegistered(appState);
+            saveState(true);
+            updateRoomBadges();
+            updateAccountUI();
+            renderAll();
+            subscribeToRoom(cleanCode);
         }
 
         function switchWorkspaceMode(mode) {
             if (mode !== 'personal' && mode !== 'shared') return;
-            if (workspaceMode === mode) return;
-
-            saveState(false);
             workspaceMode = mode;
-            localStorage.setItem(STORAGE_KEYS.WORKSPACE_MODE, workspaceMode);
-            currentRoomCode = workspaceMode === 'shared' ? sharedRoomCode : personalRoomCode;
-            localStorage.setItem(STORAGE_KEYS.ROOM_CODE, currentRoomCode);
+            localStorage.setItem(STORAGE_KEYS.WORKSPACE_MODE, mode);
+            const targetCode = mode === 'shared' ? sharedRoomCode : personalRoomCode;
+            switchRoomCode(targetCode, false);
+            showToast(mode === 'shared' ? 'Beralih ke Dompet Sharing' : 'Beralih ke Dompet Pribadi');
+        }
 
-            appState = loadLocalStateForRoom(currentRoomCode);
-            ensureCurrentMemberRegistered(appState);
+        function openSyncModal() {
+            const input = document.getElementById('sync-code-input');
+            if (input) input.value = sharedRoomCode;
             updateRoomBadges();
-            renderAll();
-            subscribeToRoom(currentRoomCode, { mergeLocalIfExists: false });
-            showToast(`Beralih ke Dompet ${workspaceMode === 'shared' ? 'Sharing' : 'Pribadi'} (${currentRoomCode})`);
+            updateAccountUI();
+            renderRoomMembers();
+            openModal('sync-modal');
+        }
+
+        function randomizeRoomCode() {
+            const input = document.getElementById('sync-code-input');
+            if (input) input.value = generateRandomRoomCode();
+        }
+
+        function applySyncRoomCode() {
+            const input = document.getElementById('sync-code-input');
+            const mergeBox = document.getElementById('merge-existing-data-checkbox');
+            const code = (input?.value || '').trim().toUpperCase();
+            if (!code || code.length < 4) {
+                showToast('Masukkan kode ruang yang valid.', 'error');
+                return;
+            }
+            workspaceMode = 'shared';
+            localStorage.setItem(STORAGE_KEYS.WORKSPACE_MODE, 'shared');
+            sharedRoomCode = code;
+            localStorage.setItem(STORAGE_KEYS.SHARED_ROOM, code);
+            switchRoomCode(code, Boolean(mergeBox?.checked));
+            if (mergeBox) mergeBox.checked = false;
+            showToast(`Terhubung ke Ruang Sharing: ${code}`);
+        }
+
+        function copyCurrentRoomCode() {
+            const code = currentRoomCode;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(code).then(() => showToast(`Kode ${code} disalin!`)).catch(() => {});
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = code;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+                showToast(`Kode ${code} disalin!`);
+            }
         }
 
         function renderRoomMembers() {
-            const me = getCurrentMemberIdentity();
-            const isOwner = appState.ownerId === me.id;
-            const roleBadge = document.getElementById('sidebar-role-badge');
-            const modalRolePill = document.getElementById('modal-room-role-pill');
-            if (roleBadge) roleBadge.textContent = `Peran: ${isOwner ? 'Pembuat' : 'Pengikut'}`;
-            if (modalRolePill) modalRolePill.textContent = isOwner ? 'Pembuat Ruang' : 'Pengikut Ruang';
-
+            const container = document.getElementById('room-members-list');
+            const countEl = document.getElementById('header-member-count');
             const membersObj = appState.members || {};
             const membersList = Object.values(membersObj);
-            const countEl = document.getElementById('header-member-count');
             if (countEl) countEl.textContent = String(Math.max(1, membersList.length));
-
-            const container = document.getElementById('room-members-list');
             if (!container) return;
+
+            const me = getCurrentMemberIdentity();
+            const amIOwner = appState.ownerId === me.id;
 
             if (!membersList.length) {
                 container.innerHTML = `<p class="py-3 text-xs text-slate-400">Belum ada anggota terdaftar.</p>`;
@@ -1360,49 +1320,45 @@
             }
 
             container.innerHTML = membersList.map(m => {
-                const memberIsOwner = m.id === appState.ownerId;
-                const isSelf = m.id === me.id;
-                const canRename = isOwner || isSelf;
-                const canKick = isOwner && !memberIsOwner && !isSelf;
-
+                const isOwner = m.id === appState.ownerId;
+                const isMe = m.id === me.id;
+                const canRename = amIOwner || isMe;
+                const canKick = amIOwner && !isOwner && !isMe;
                 return `
                     <div class="py-2.5 flex items-center justify-between gap-2">
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5">
-                                <span class="text-xs font-bold truncate">${escapeHtml(m.name)}${isSelf ? ' (Anda)' : ''}</span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                    memberIsOwner
-                                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
-                                        : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
-                                }">${memberIsOwner ? 'Pembuat' : 'Pengikut'}</span>
+                                <span class="text-xs font-bold truncate">${escapeHtml(m.name || 'Anggota')}</span>
+                                ${isMe ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-[10px] font-semibold">Anda</span>` : ''}
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isOwner ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300'}">${isOwner ? 'Pembuat' : 'Pengikut'}</span>
                             </div>
-                            ${m.email ? `<p class="text-[11px] text-slate-400 truncate">${escapeHtml(m.email)}</p>` : ''}
+                            ${m.email ? `<p class="text-[10px] text-slate-400 truncate">${escapeHtml(m.email)}</p>` : ''}
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            ${canRename ? `<button type="button" onclick="openRenameMemberModal('${m.id}')" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold hover:border-emerald-500">Rename</button>` : ''}
-                            ${canKick ? `<button type="button" onclick="kickRoomMember('${m.id}')" class="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300 text-[11px] font-semibold hover:bg-rose-100">Keluarkan</button>` : ''}
+                            ${canRename ? `<button type="button" onclick="openRenameMemberModal('${escapeHtml(m.id)}')" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold hover:border-emerald-500">Rename</button>` : ''}
+                            ${canKick ? `<button type="button" onclick="kickRoomMember('${escapeHtml(m.id)}')" class="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 border border-rose-200 dark:border-rose-500/30 text-[11px] font-semibold hover:bg-rose-100">Keluarkan</button>` : ''}
                         </div>
                     </div>
                 `;
             }).join('');
         }
 
-        function openRenameMemberModal(targetMemberId) {
+        function openRenameMemberModal(targetId) {
             const me = getCurrentMemberIdentity();
-            const id = targetMemberId || me.id;
-            const currentName = appState.members?.[id]?.name || me.name;
+            const id = targetId || me.id;
+            const member = appState.members?.[id];
             document.getElementById('rename-target-id').value = id;
-            document.getElementById('rename-display-input').value = currentName;
+            document.getElementById('rename-display-input').value = member?.name || me.name;
             openModal('rename-modal');
         }
 
         function saveMemberRename(e) {
             e.preventDefault();
-            const me = getCurrentMemberIdentity();
-            const targetId = document.getElementById('rename-target-id').value || me.id;
+            const targetId = document.getElementById('rename-target-id').value;
             const newName = (document.getElementById('rename-display-input').value || '').trim();
             if (!newName) return;
 
+            const me = getCurrentMemberIdentity();
             if (targetId === me.id) {
                 localStorage.setItem(STORAGE_KEYS.CUSTOM_NAME, newName);
             }
@@ -1417,105 +1373,180 @@
                     joinedAt: new Date().toISOString()
                 };
             }
-
             saveState(true);
+            updateAccountUI();
             renderRoomMembers();
             closeModal('rename-modal');
-            showToast(`Nama tampilan diubah menjadi "${newName}"`);
+            showToast(`Nama diperbarui menjadi "${newName}"`);
         }
 
         function kickRoomMember(memberId) {
             const me = getCurrentMemberIdentity();
             if (appState.ownerId !== me.id) {
-                showToast('Hanya Pembuat Ruang yang dapat mengeluarkan anggota.', 'error');
+                showToast('Hanya pembuat ruang yang dapat mengeluarkan anggota.', 'error');
                 return;
             }
-            if (!memberId || memberId === appState.ownerId) return;
-
-            const removedName = appState.members?.[memberId]?.name || 'Anggota';
-            if (appState.members) {
-                delete appState.members[memberId];
-            }
+            if (memberId === appState.ownerId) return;
             if (!Array.isArray(appState.kickedIds)) appState.kickedIds = [];
             if (!appState.kickedIds.includes(memberId)) {
                 appState.kickedIds.push(memberId);
             }
-
+            if (appState.members && appState.members[memberId]) {
+                delete appState.members[memberId];
+            }
             saveState(true);
             renderRoomMembers();
-            showToast(`${removedName} telah dikeluarkan dari ruang bersama.`);
+            showToast('Anggota telah dikeluarkan dari ruang bersama.');
         }
 
-        function copyCurrentRoomCode() {
-            const text = currentRoomCode;
-            const tempInput = document.createElement('input');
-            tempInput.value = text;
-            document.body.appendChild(tempInput);
-            tempInput.select();
-            document.execCommand('copy');
-            document.body.removeChild(tempInput);
-            showToast(`Kode ruang ${text} disalin!`);
+        async function initBuiltInFirebase() {
+            try {
+                const app = getApps().length ? getApps()[0] : initializeApp(BUILTIN_CLOUD_CONFIG);
+                firebaseDb = getFirestore(app);
+                firebaseAuth = getAuth(app);
+                await setPersistence(firebaseAuth, browserLocalPersistence);
+
+                onAuthStateChanged(firebaseAuth, async (user) => {
+                    if (user && !user.isAnonymous) {
+                        currentGoogleUser = user;
+                        const prevPersonalCode = personalRoomCode;
+                        const prevPersonalState = loadLocalStateForRoom(prevPersonalCode);
+                        const googlePersonalCode = getGoogleUserRoomCode(user.uid);
+
+                        personalRoomCode = googlePersonalCode;
+                        localStorage.setItem(STORAGE_KEYS.PERSONAL_ROOM, googlePersonalCode);
+
+                        if (workspaceMode === 'personal') {
+                            const shouldCarryGuestData = prevPersonalCode !== googlePersonalCode && hasAnyFinancialContent(prevPersonalState);
+                            if (shouldCarryGuestData) {
+                                appState = prevPersonalState;
+                            }
+                            switchRoomCode(googlePersonalCode, false);
+                        } else {
+                            ensureCurrentMemberRegistered(appState);
+                            saveState(true);
+                            subscribeToRoom(currentRoomCode);
+                        }
+                        updateAccountUI();
+                    } else {
+                        currentGoogleUser = null;
+                        updateAccountUI();
+                        if (!user) {
+                            try { await signInAnonymously(firebaseAuth); } catch (_) {}
+                        }
+                        subscribeToRoom(currentRoomCode);
+                    }
+                });
+            } catch (err) {
+                console.warn('Firebase init fallback to local:', err);
+                const dot = document.getElementById('sync-status-dot');
+                const txt = document.getElementById('sync-status-text');
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                if (txt) txt.textContent = 'Mode Offline Lokal';
+            }
         }
 
-        function openSyncModal() {
-            updateRoomBadges();
-            renderRoomMembers();
-            openModal('sync-modal');
-        }
-
-        function randomizeRoomCode() {
-            document.getElementById('sync-code-input').value = generateRandomRoomCode();
-        }
-
-        function applySyncRoomCode() {
-            const raw = (document.getElementById('sync-code-input').value || '').trim().toUpperCase();
-            if (!raw || raw.length < 4) {
-                showToast('Masukkan kode ruang yang valid (minimal 4 karakter).', 'error');
+        async function handleGoogleAuthAction() {
+            if (currentGoogleUser && !currentGoogleUser.isAnonymous) {
+                await logoutGoogleAccount();
                 return;
             }
-            if (raw === personalRoomCode) {
-                showToast('Kode ini sudah dipakai sebagai Dompet Pribadi Anda. Gunakan kode lain untuk Sharing.', 'error');
+            if (!firebaseAuth) {
+                showToast('Layanan autentikasi belum siap, coba beberapa saat lagi.', 'error');
                 return;
             }
-
-            const shouldMergeExisting = document.getElementById('merge-existing-data-checkbox')?.checked ?? false;
-            const previousState = normalizeState(appState);
-
-            saveState(false);
-            sharedRoomCode = raw;
-            workspaceMode = 'shared';
-            currentRoomCode = sharedRoomCode;
-            localStorage.setItem(STORAGE_KEYS.SHARED_ROOM, sharedRoomCode);
-            localStorage.setItem(STORAGE_KEYS.WORKSPACE_MODE, 'shared');
-            localStorage.setItem(STORAGE_KEYS.ROOM_CODE, currentRoomCode);
-
-            let localTargetState = loadLocalStateForRoom(currentRoomCode);
-            if (shouldMergeExisting && hasAnyFinancialContent(previousState)) {
-                localTargetState = mergeFinancialStates(localTargetState, previousState);
+            try {
+                const provider = new GoogleAuthProvider();
+                provider.setCustomParameters({ prompt: 'select_account' });
+                const result = await signInWithPopup(firebaseAuth, provider);
+                if (result?.user) {
+                    showToast(`Berhasil masuk sebagai ${result.user.displayName || result.user.email}!`);
+                }
+            } catch (err) {
+                const code = err?.code || '';
+                if (code === 'auth/unauthorized-domain') {
+                    showToast(`Domain ${window.location.hostname} belum ditambahkan di Firebase Authorized Domains.`, 'error');
+                } else if (code !== 'auth/popup-closed-by-user') {
+                    showToast(`Login Google gagal: ${code || err.message}`, 'error');
+                }
             }
-
-            appState = localTargetState;
-            ensureCurrentMemberRegistered(appState);
-            saveState(false);
-            updateRoomBadges();
-            renderAll();
-            subscribeToRoom(currentRoomCode, { mergeLocalIfExists: shouldMergeExisting });
-            closeModal('sync-modal');
-            showToast(`Dompet Sharing aktif pada kode ${currentRoomCode}! Dompet Pribadi tetap tersimpan terpisah.`);
         }
 
-        // Compress receipt image so it uploads reliably on mobile & desktop
+        async function logoutGoogleAccount() {
+            if (!firebaseAuth) return;
+            try {
+                await signOut(firebaseAuth);
+                currentGoogleUser = null;
+                personalRoomCode = generateRandomRoomCode();
+                localStorage.setItem(STORAGE_KEYS.PERSONAL_ROOM, personalRoomCode);
+                if (workspaceMode === 'personal') {
+                    switchRoomCode(personalRoomCode, false);
+                }
+                updateAccountUI();
+                showToast('Berhasil keluar dari akun Google.');
+            } catch (err) {
+                showToast('Gagal keluar akun.', 'error');
+            }
+        }
+
+        // Receipt Drag & Drop + Client-side OCR Scanner
+        let currentReceiptDataUrl = null;
+
+        function triggerReceiptFilePicker() {
+            const input = document.getElementById('receipt-file-input');
+            if (input) input.click();
+        }
+
+        function handleReceiptDragEnter(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const zone = document.getElementById('receipt-drop-zone');
+            if (zone) zone.classList.add('border-emerald-500', 'bg-emerald-100/70', 'dark:bg-emerald-500/20');
+        }
+
+        function handleReceiptDragOver(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        function handleReceiptDragLeave(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const zone = document.getElementById('receipt-drop-zone');
+            if (zone) zone.classList.remove('border-emerald-500', 'bg-emerald-100/70', 'dark:bg-emerald-500/20');
+        }
+
+        async function handleReceiptDrop(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            handleReceiptDragLeave(e);
+            const file = e.dataTransfer?.files?.[0];
+            if (file) {
+                await processReceiptFile(file);
+            }
+        }
+
+        function clearReceiptAttachment() {
+            currentReceiptDataUrl = null;
+            const input = document.getElementById('receipt-file-input');
+            const previewWrap = document.getElementById('receipt-preview-wrap');
+            const statusEl = document.getElementById('receipt-scan-status');
+            if (input) input.value = '';
+            if (previewWrap) previewWrap.classList.add('hidden');
+            if (statusEl) statusEl.textContent = 'Tarik gambar ke sini, klik untuk pilih file, atau tekan Ctrl+V';
+        }
+
         function compressReceiptImage(file, maxDim = 1280) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
-                reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
+                reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
                 reader.onload = () => {
                     const img = new Image();
-                    img.onerror = () => reject(new Error('Format gambar tidak didukung'));
+                    img.onerror = () => reject(new Error('Format gambar tidak didukung.'));
                     img.onload = () => {
                         let { width, height } = img;
                         if (width > maxDim || height > maxDim) {
-                            if (width >= height) {
+                            if (width > height) {
                                 height = Math.round((height * maxDim) / width);
                                 width = maxDim;
                             } else {
@@ -1528,14 +1559,7 @@
                         canvas.height = height;
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0, width, height);
-                        const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
-                        resolve({
-                            dataUrl,
-                            base64: dataUrl.split(',')[1] || '',
-                            mimeType: 'image/jpeg',
-                            width,
-                            height
-                        });
+                        resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.85) });
                     };
                     img.src = reader.result;
                 };
@@ -1543,128 +1567,65 @@
             });
         }
 
-        function inferReceiptDetailsFromText(rawText = '') {
-            const clean = String(rawText || '').trim();
-            const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-            let detectedAmount = 0;
+        function inferReceiptDetailsFromText(rawText) {
+            const text = String(rawText || '');
+            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            let bestAmount = 0;
 
-            // Prioritize lines containing TOTAL / BAYAR / GRAND TOTAL / RP
-            const totalPriorityLines = lines.filter(l => /(grand\s*total|total\s*bayar|total|bayar|tagihan|jumlah|subtotal|rp)/i.test(l));
-            const candidateLines = totalPriorityLines.length ? [...totalPriorityLines, ...lines] : lines;
-
-            for (const line of candidateLines) {
-                const matches = line.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,9})(?:[.,]\d{1,2})?/gi);
-                if (matches) {
-                    for (const m of matches) {
-                        const normalized = m.replace(/rp/gi, '').trim();
-                        // Remove trailing decimal cents if formatted like 50.000,00 or 50000.00
-                        const mainPart = normalized.split(',')[0].replace(/\.(?=\d{3})/g, '').replace(/[^0-9]/g, '');
-                        const val = parseInt(mainPart, 10);
-                        if (!Number.isNaN(val) && val >= 500 && val <= 500000000) {
-                            if (val > detectedAmount) detectedAmount = val;
-                        }
-                    }
+            const totalKeywordRegex = /(grand\s*total|total\s*bayar|total\s*belanja|total\s*harga|total|jumlah|tagihan|bayar|tunai|qris|debit)[^\d]{0,18}(?:rp\.?\s*)?([\d.,]{3,15})/gi;
+            let match;
+            while ((match = totalKeywordRegex.exec(text)) !== null) {
+                const cleaned = match[2].replace(/[^\d]/g, '');
+                const num = parseInt(cleaned, 10);
+                if (num >= 100 && num <= 500000000 && num > bestAmount) {
+                    bestAmount = num;
                 }
-                if (detectedAmount > 0 && totalPriorityLines.includes(line)) break;
             }
 
-            // Detect date YYYY-MM-DD or DD/MM/YYYY or DD-MM-YYYY
-            let detectedDate = document.getElementById('tx-date')?.value || new Date().toISOString().slice(0, 10);
-            const isoMatch = clean.match(/\b(20\d{2})[-/](0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])\b/);
-            const idDateMatch = clean.match(/\b(0?[1-9]|[12]\d|3[01])[-/](0?[1-9]|1[0-2])[-/](20\d{2})\b/);
+            if (bestAmount === 0) {
+                const allNumbers = text.match(/(?:rp\.?\s*)?\b\d{1,3}(?:[.,]\d{3})+\b/gi) || [];
+                allNumbers.forEach(token => {
+                    const num = parseInt(token.replace(/[^\d]/g, ''), 10);
+                    if (num >= 500 && num <= 500000000 && num > bestAmount) {
+                        bestAmount = num;
+                    }
+                });
+            }
+
+            let detectedDate = '';
+            const isoMatch = text.match(/\b(20\d{2})[-\/](0[1-9]|1[0-2])[-\/](0[1-9]|[12]\d|3[01])\b/);
+            const dmyMatch = text.match(/\b(0[1-9]|[12]\d|3[01])[-\/](0[1-9]|1[0-2])[-\/](20\d{2})\b/);
             if (isoMatch) {
-                detectedDate = `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
-            } else if (idDateMatch) {
-                detectedDate = `${idDateMatch[3]}-${idDateMatch[2].padStart(2, '0')}-${idDateMatch[1].padStart(2, '0')}`;
+                detectedDate = `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+            } else if (dmyMatch) {
+                detectedDate = `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
             }
 
-            // Detect category & merchant note
-            const lowerAll = clean.toLowerCase();
+            const lower = text.toLowerCase();
             let category = 'Belanja Harian';
-            if (/(kopi|coffee|resto|restoran|warung|makan|minum|cafe|bakery|bakso|ayam|nasi|mie|pizza|burger)/i.test(lowerAll)) {
+            if (/(kopi|coffee|cafe|resto|warung|makan|ayam|nasi|bakso|mie|burger|pizza|minum|teh|boba|gofood|grabfood|kfc|mcd)/.test(lower)) {
                 category = 'Makanan & Minuman';
-            } else if (/(bensin|pertamina|shell|grab|gojek|tol|parkir|tiket|kereta|bus|trans)/i.test(lowerAll)) {
+            } else if (/(pertamina|shell|spbu|bensin|pertalite|pertamax|gojek|grab|maxim|parkir|tol|kereta|tiket)/.test(lower)) {
                 category = 'Transportasi';
-            } else if (/(pln|listrik|pdam|air|wifi|internet|pulsa|token|tagihan)/i.test(lowerAll)) {
+            } else if (/(pln|listrik|pdam|air|indihome|telkom|pulsa|kuota|internet|token)/.test(lower)) {
                 category = 'Tagihan & Utilitas';
-            } else if (/(apotek|klinik|rumah sakit|obat|dokter|kimia farma|guardian)/i.test(lowerAll)) {
+            } else if (/(apotek|kimia farma|klinik|rumah sakit|obat|dokter|halodoc)/.test(lower)) {
                 category = 'Kesehatan';
+            } else if (/(bioskop|xxi|cgv|netflix|spotify|game|wisata)/.test(lower)) {
+                category = 'Hiburan';
             }
 
-            const merchantLine = lines.find(l => l.length >= 3 && l.length <= 45 && !/^(struk|receipt|nota|tax|npwp|kasir|tgl|tanggal|total|tunai|cash|kembalian)/i.test(l) && !/^\d+[\d\s.,/-]*$/.test(l));
-            const note = merchantLine ? `Struk: ${merchantLine}` : 'Transaksi dari Foto Struk';
+            const merchantLine = lines.find(l => l.length >= 3 && !/^\d+$/.test(l) && !/^(struk|nota|receipt|tgl|tanggal|kasir)/i.test(l));
+            const note = merchantLine ? `Struk: ${merchantLine.slice(0, 42)}` : '';
 
-            return { amount: detectedAmount, date: detectedDate, category, note };
-        }
-
-        let currentReceiptDataUrl = '';
-        let receiptDragCounter = 0;
-
-        function triggerReceiptFilePicker() {
-            const input = document.getElementById('receipt-file-input');
-            if (input) input.click();
-        }
-
-        function setReceiptDropZoneHighlight(active) {
-            const zone = document.getElementById('receipt-drop-zone');
-            if (!zone) return;
-            if (active) {
-                zone.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-100/90', 'dark:bg-emerald-500/20', 'border-emerald-600');
-            } else {
-                zone.classList.remove('ring-2', 'ring-emerald-500', 'bg-emerald-100/90', 'dark:bg-emerald-500/20', 'border-emerald-600');
-            }
-        }
-
-        function handleReceiptDragEnter(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            receiptDragCounter += 1;
-            setReceiptDropZoneHighlight(true);
-        }
-
-        function handleReceiptDragOver(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-            setReceiptDropZoneHighlight(true);
-        }
-
-        function handleReceiptDragLeave(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            receiptDragCounter = Math.max(0, receiptDragCounter - 1);
-            if (receiptDragCounter === 0) setReceiptDropZoneHighlight(false);
-        }
-
-        async function handleReceiptDrop(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            receiptDragCounter = 0;
-            setReceiptDropZoneHighlight(false);
-            const droppedFiles = e.dataTransfer?.files;
-            if (droppedFiles && droppedFiles.length > 0) {
-                const imgFile = Array.from(droppedFiles).find(f => f.type?.startsWith('image/')) || droppedFiles[0];
-                await processReceiptFile(imgFile);
-            }
-        }
-
-        function clearReceiptAttachment() {
-            currentReceiptDataUrl = '';
-            const input = document.getElementById('receipt-file-input');
-            if (input) input.value = '';
-            const previewWrap = document.getElementById('receipt-preview-wrap');
-            if (previewWrap) previewWrap.classList.add('hidden');
-            const statusEl = document.getElementById('receipt-scan-status');
-            if (statusEl) statusEl.textContent = 'Tarik gambar ke sini, klik untuk pilih file, atau tekan Ctrl+V';
+            return { amount: bestAmount, date: detectedDate, category, note };
         }
 
         async function processReceiptFile(file) {
-            if (!file) return;
-            if (file.type && !file.type.startsWith('image/')) {
-                showToast('Harap pilih atau tarik file gambar struk (JPG, PNG, WebP).', 'error');
+            if (!file || !file.type.startsWith('image/')) {
+                showToast('Pilih file gambar struk (JPG, PNG, WebP).', 'error');
                 return;
             }
-
             const statusEl = document.getElementById('receipt-scan-status');
             const previewWrap = document.getElementById('receipt-preview-wrap');
             const previewImg = document.getElementById('receipt-preview-img');
@@ -1672,52 +1633,53 @@
             const hintEl = document.getElementById('receipt-ocr-hint');
 
             try {
-                if (statusEl) statusEl.textContent = 'Mengompres & memindai foto struk...';
-                const compressed = await compressReceiptImage(file, 1024);
+                if (statusEl) statusEl.textContent = 'Mengompres & memindai teks struk (OCR)...';
+                const compressed = await compressReceiptImage(file, 1400);
                 currentReceiptDataUrl = compressed.dataUrl;
 
                 if (previewWrap) previewWrap.classList.remove('hidden');
                 if (previewImg) previewImg.src = compressed.dataUrl;
                 if (fileNameEl) fileNameEl.textContent = file.name || 'struk-paste.jpg';
-                if (hintEl) hintEl.textContent = 'Membaca nominal, kategori & tanggal...';
+                if (hintEl) hintEl.textContent = 'Membaca teks struk dengan OCR...';
 
                 setTxType('expense');
 
-                let extracted = { amount: 0, date: '', category: '', note: '' };
-                try {
-                    const ocrResp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            contents: [{
-                                role: 'user',
-                                parts: [
-                                    { text: 'Baca struk belanja ini. Kembalikan JSON valid saja dengan field: amount (angka bulat rupiah total akhir tanpa titik/koma), category (salah satu dari: Makanan & Minuman, Transportasi, Belanja Harian, Tagihan & Utilitas, Hiburan, Kesehatan, Pendidikan, Lainnya), date (YYYY-MM-DD jika ada), note (nama toko & ringkasan item singkat).' },
-                                    { inlineData: { mimeType: compressed.mimeType, data: compressed.base64 } }
-                                ]
-                            }],
-                            generationConfig: { responseMimeType: 'application/json' }
-                        })
-                    });
-                    if (ocrResp.ok) {
-                        const ocrJson = await ocrResp.json();
-                        const rawCandidate = ocrJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                        const parsed = JSON.parse(rawCandidate);
-                        extracted = {
-                            amount: Number(parsed.amount) || 0,
-                            date: parsed.date || '',
-                            category: parsed.category || '',
-                            note: parsed.note || ''
-                        };
+                // Client-side OCR using Tesseract.js (works directly on Netlify without API key)
+                let ocrRawText = '';
+                if (window.Tesseract && typeof window.Tesseract.recognize === 'function') {
+                    try {
+                        // Create high-contrast grayscale canvas for sharper receipt OCR
+                        const ocrDataUrl = await new Promise((resolve) => {
+                            const im = new Image();
+                            im.onload = () => {
+                                const scale = im.width < 900 ? 2 : 1;
+                                const c = document.createElement('canvas');
+                                c.width = im.width * scale;
+                                c.height = im.height * scale;
+                                const cx = c.getContext('2d');
+                                cx.filter = 'grayscale(100%) contrast(155%) brightness(108%)';
+                                cx.drawImage(im, 0, 0, c.width, c.height);
+                                resolve(c.toDataURL('image/png'));
+                            };
+                            im.onerror = () => resolve(compressed.dataUrl);
+                            im.src = compressed.dataUrl;
+                        });
+
+                        const result = await window.Tesseract.recognize(ocrDataUrl, 'ind+eng', {
+                            logger: (m) => {
+                                if (m.status === 'recognizing text' && statusEl) {
+                                    const pct = Math.round((m.progress || 0) * 100);
+                                    statusEl.textContent = `Membaca teks struk... ${pct}%`;
+                                }
+                            }
+                        });
+                        ocrRawText = result?.data?.text || '';
+                    } catch (ocrErr) {
+                        console.warn('Tesseract OCR warning:', ocrErr);
                     }
-                } catch (_) {
-                    // Fallback to local text/filename heuristic when offline or outside proxy
                 }
 
-                if (!extracted.amount && !extracted.note) {
-                    const fallback = inferReceiptDetailsFromText(file.name || '');
-                    extracted = { ...fallback, amount: extracted.amount || fallback.amount };
-                }
+                const extracted = inferReceiptDetailsFromText(ocrRawText || file.name || '');
 
                 if (extracted.amount > 0) {
                     document.getElementById('tx-amount').value = Math.round(extracted.amount);
@@ -1730,15 +1692,20 @@
                     const exists = Array.from(catSelect.options).some(opt => opt.value === extracted.category);
                     if (exists) catSelect.value = extracted.category;
                 }
-                if (extracted.note) {
+                if (extracted.note && !extracted.note.includes(file.name)) {
                     document.getElementById('tx-note').value = extracted.note;
+                } else if (ocrRawText.trim()) {
+                    const firstLine = ocrRawText.split(/\r?\n/).map(s => s.trim()).find(s => s.length >= 3);
+                    if (firstLine) document.getElementById('tx-note').value = `Struk: ${firstLine.slice(0, 42)}`;
                 }
 
                 if (statusEl) statusEl.textContent = extracted.amount > 0
-                    ? `Terdeteksi nominal Rp ${Number(extracted.amount).toLocaleString('id-ID')}`
-                    : 'Foto terpasang — silakan lengkapi nominal bila belum terbaca';
-                if (hintEl) hintEl.textContent = extracted.note || 'Foto struk siap disimpan bersama transaksi';
-                showToast('Foto struk berhasil diproses!');
+                    ? `Terbaca otomatis: Rp ${Number(extracted.amount).toLocaleString('id-ID')}`
+                    : 'Teks dipindai — silakan koreksi nominal bila tulisan struk buram';
+                if (hintEl) hintEl.textContent = document.getElementById('tx-note').value || 'Foto struk siap disimpan';
+                showToast(extracted.amount > 0
+                    ? `Struk terbaca otomatis: Rp ${Number(extracted.amount).toLocaleString('id-ID')}`
+                    : 'Foto struk terpasang, silakan cek nominal.');
             } catch (err) {
                 if (statusEl) statusEl.textContent = 'Gagal membaca gambar, coba file foto lain';
                 showToast(err?.message || 'Gagal memproses foto struk.', 'error');

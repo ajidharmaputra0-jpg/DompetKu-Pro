@@ -409,10 +409,10 @@
 
         <!-- VIEW: WALLETS -->
         <section id="view-wallets" class="hidden space-y-5">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h3 class="text-lg font-bold text-white">Dompet &amp; Rekening</h3>
-                    <p class="text-xs text-slate-400">Kelola saldo kas, rekening bank, maupun e-wallet pada ruang aktif</p>
+                    <p id="wallets-realtime-summary" class="text-xs text-slate-400">Kelola saldo kas, rekening bank, maupun e-wallet pada ruang aktif</p>
                 </div>
                 <button onclick="openModal('wallet-modal')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-bold text-white">+ Tambah Dompet</button>
             </div>
@@ -1198,6 +1198,11 @@
                     if (currentFingerprint !== lastAutoBackupFingerprint) {
                         saveInstantLocalBackup(activeSpaceMode);
                     }
+                    const syncStatusEl = document.getElementById('sync-status-text');
+                    if (syncStatusEl) {
+                        const timeStr = new Date().toLocaleTimeString('id-ID', { hour12: false });
+                        syncStatusEl.textContent = `Auto-Backup 1s • ${timeStr}`;
+                    }
                 } catch (err) {
                     console.warn('1s auto-backup tick warning:', err);
                 }
@@ -1629,6 +1634,7 @@
 
             await saveState(true);
             closeModal('goal-topup-modal');
+            populateSelectOptions();
             renderAllViews();
             showToast(`Saldo ${formatIDR(addAmt)} (${sourceType}) ditambahkan ke "${goal.name}".`);
         }
@@ -1666,6 +1672,7 @@
 
             await saveState(true);
             closeModal('goal-edit-modal');
+            populateSelectOptions();
             renderAllViews();
             showToast(`Target "${name}" diperbarui.`);
         }
@@ -1677,6 +1684,7 @@
             pushRecoverySnapshot('Sebelum Hapus Target Tabungan');
             appState.goals = goals.filter((g) => g.id !== goalId);
             await saveState(true);
+            populateSelectOptions();
             renderAllViews();
             showToast(`Target "${targetGoal.name}" dihapus.`);
         }
@@ -2438,19 +2446,30 @@
                 }
             }
 
+            const walletsSummaryEl = document.getElementById('wallets-realtime-summary');
+            if (walletsSummaryEl) {
+                walletsSummaryEl.textContent = `Saldo Dompet: ${formatIDR(totalBalance)} • Sisa Saldo Real-Time: ${formatIDR(remainingBalance)}`;
+            }
+
             const walletsGrid = document.getElementById('wallets-grid');
             if (walletsGrid) {
                 walletsGrid.innerHTML = wallets.length
-                    ? wallets.map((w) => `
-                        <div class="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3">
-                            <div>
-                                <p class="text-xs text-slate-400">${escapeHtml(w.type || 'Dompet')}</p>
-                                <p class="text-base font-bold text-white">${escapeHtml(w.name)}</p>
-                                <p class="text-lg font-extrabold text-emerald-400 mt-1">${formatIDR(w.balance)}</p>
+                    ? wallets.map((w, idx) => {
+                        const baseBal = Number(w.balance) || 0;
+                        const shareRatio = totalBalance > 0 ? baseBal / totalBalance : (idx === 0 ? 1 : 0);
+                        const liveRemaining = baseBal - Math.round(totalExpenseAll * shareRatio);
+                        return `
+                            <div class="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3">
+                                <div>
+                                    <p class="text-xs text-slate-400">${escapeHtml(w.type || 'Dompet')}</p>
+                                    <p class="text-base font-bold text-white">${escapeHtml(w.name)}</p>
+                                    <p class="text-lg font-extrabold text-emerald-400 mt-1">${formatIDR(liveRemaining)}</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">Saldo awal: ${formatIDR(baseBal)}</p>
+                                </div>
+                                <button type="button" onclick="deleteWallet('${escapeHtml(w.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold">Hapus</button>
                             </div>
-                            <button type="button" onclick="deleteWallet('${escapeHtml(w.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold">Hapus</button>
-                        </div>
-                    `).join('')
+                        `;
+                    }).join('')
                     : `<div class="glass-panel rounded-2xl p-6 text-xs text-slate-400">Belum ada dompet. Klik + Tambah Dompet atau catat transaksi otomatis membuat Kas Tunai.</div>`;
             }
 

@@ -708,7 +708,7 @@
         </div>
     </div>
 
-    <!-- MODAL: GOAL -->
+    <!-- MODAL: GOAL (CREATE) -->
     <div id="goal-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
         <div class="glass-panel w-full max-w-md rounded-2xl p-6 space-y-4 shadow-2xl">
             <div class="flex items-center justify-between">
@@ -733,6 +733,69 @@
                 <div class="flex justify-end gap-2 pt-2">
                     <button type="button" onclick="closeModal('goal-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-semibold text-slate-300">Batal</button>
                     <button type="submit" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-bold text-white">Simpan Target</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: GOAL ADD BALANCE (UANG TUNAI / E-WALLET / REKENING) -->
+    <div id="goal-topup-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-md rounded-2xl p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-bold text-white">Tambah Saldo Target</h3>
+                    <p id="goal-topup-subtitle" class="text-xs text-emerald-300 font-medium">Dana Darurat</p>
+                </div>
+                <button onclick="closeModal('goal-topup-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800">✕</button>
+            </div>
+            <form onsubmit="submitGoalTopUp(event)" class="space-y-3.5">
+                <input type="hidden" id="goal-topup-id">
+                <div>
+                    <label for="goal-topup-source" class="block text-xs font-semibold text-slate-300 mb-1">Sumber Saldo</label>
+                    <select id="goal-topup-source" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-400">
+                        <option value="Uang Tunai">Uang Tunai</option>
+                        <option value="E-Wallet">E-Wallet</option>
+                        <option value="Rekening">Rekening</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="goal-topup-amount" class="block text-xs font-semibold text-slate-300 mb-1">Nominal Saldo Ditambahkan (Rp)</label>
+                    <input type="number" id="goal-topup-amount" min="100" step="any" required placeholder="250000" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-400">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('goal-topup-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-semibold text-slate-300">Batal</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Tambahkan Saldo</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: GOAL EDIT -->
+    <div id="goal-edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-md rounded-2xl p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold text-white">Edit Target Tabungan</h3>
+                <button onclick="closeModal('goal-edit-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800">✕</button>
+            </div>
+            <form onsubmit="updateGoal(event)" class="space-y-3.5">
+                <input type="hidden" id="edit-goal-id">
+                <div>
+                    <label for="edit-goal-name" class="block text-xs font-semibold text-slate-300 mb-1">Nama Target</label>
+                    <input type="text" id="edit-goal-name" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="edit-goal-target" class="block text-xs font-semibold text-slate-300 mb-1">Target Nominal (Rp)</label>
+                        <input type="number" id="edit-goal-target" min="1000" step="any" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                    </div>
+                    <div>
+                        <label for="edit-goal-current" class="block text-xs font-semibold text-slate-300 mb-1">Terkumpul Saat Ini</label>
+                        <input type="number" id="edit-goal-current" min="0" step="any" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('goal-edit-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-semibold text-slate-300">Batal</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-bold text-white">Simpan Perubahan</button>
                 </div>
             </form>
         </div>
@@ -1022,7 +1085,6 @@
             appState.memberName = displayName;
 
             if (activeSpaceMode === 'private') {
-                // Ruang pribadi hanya milik pengguna aktif sendiri, tidak tercampur anggota ruang sharing
                 appState.members = [{
                     id: actorId,
                     name: displayName,
@@ -1089,7 +1151,6 @@
             if (!db || !currentUser) return null;
             if (mode === 'shared') {
                 const code = String(stateObj?.roomCode || 'DK-7624-HV').toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'DK-7624-HV';
-                // Firestore document paths require an even number of segments (col/doc/col/doc)
                 return doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
             }
             const uid = currentGoogleUser?.uid || currentUser.uid;
@@ -1207,10 +1268,6 @@
             closeModal('recovery-modal');
             renderAllViews();
             showToast('Data berhasil dipulihkan dari Auto-Backup 1 detik.');
-        }
-
-        async function loadRemoteRecoverySnapshots() {
-            return recoverySnapshotsStore[activeSpaceMode] || [];
         }
 
         function updateDailyQuotaBadge() {
@@ -1360,7 +1417,6 @@
             pushRecoverySnapshot('Sebelum Hapus Transaksi');
             const tx = txs[idx];
             const amt = Number(tx.amount) || 0;
-            // Pengeluaran dan pemasukan tidak mengubah saldo Dompet & Rekening; hanya transfer antar dompet yang mengembalikan saldo
             if (tx.type === 'transfer') {
                 const srcWallet = (appState.wallets || []).find((w) => w.id === tx.walletId);
                 const dstWallet = (appState.wallets || []).find((w) => w.id === tx.targetWalletId);
@@ -1521,11 +1577,108 @@
             const current = Number(document.getElementById('goal-current')?.value) || 0;
             if (!name || target <= 0) return;
             if (!Array.isArray(appState.goals)) appState.goals = [];
-            appState.goals.push({ id: `g_${Date.now()}`, name, target, current });
+            appState.goals.push({
+                id: `g_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                name,
+                target,
+                current,
+                sourceType: current > 0 ? 'Uang Tunai' : ''
+            });
             await saveState(true);
             closeModal('goal-modal');
+            const nameEl = document.getElementById('goal-name');
+            const targetEl = document.getElementById('goal-target');
+            const curEl = document.getElementById('goal-current');
+            if (nameEl) nameEl.value = '';
+            if (targetEl) targetEl.value = '';
+            if (curEl) curEl.value = '0';
             renderAllViews();
             showToast('Target tabungan ditambahkan.');
+        }
+
+        function openGoalTopUpModal(goalId) {
+            const goal = (appState.goals || []).find((g) => g.id === goalId);
+            if (!goal) return;
+            const idEl = document.getElementById('goal-topup-id');
+            const subEl = document.getElementById('goal-topup-subtitle');
+            const srcEl = document.getElementById('goal-topup-source');
+            const amtEl = document.getElementById('goal-topup-amount');
+            if (idEl) idEl.value = goal.id;
+            if (subEl) subEl.textContent = `${goal.name} • Terkumpul: ${formatIDR(goal.current)}`;
+            if (srcEl) srcEl.value = goal.sourceType || 'Uang Tunai';
+            if (amtEl) amtEl.value = '';
+            openModal('goal-topup-modal');
+        }
+
+        async function submitGoalTopUp(e) {
+            e.preventDefault();
+            const goalId = document.getElementById('goal-topup-id')?.value || '';
+            const sourceType = document.getElementById('goal-topup-source')?.value || 'Uang Tunai';
+            const addAmt = Number(document.getElementById('goal-topup-amount')?.value) || 0;
+            if (addAmt <= 0) {
+                showToast('Masukkan nominal saldo yang ingin ditambahkan.', true);
+                return;
+            }
+            const goals = appState.goals || [];
+            const goal = goals.find((g) => g.id === goalId);
+            if (!goal) return;
+
+            pushRecoverySnapshot('Sebelum Tambah Saldo Target');
+            goal.current = (Number(goal.current) || 0) + addAmt;
+            goal.sourceType = sourceType;
+
+            await saveState(true);
+            closeModal('goal-topup-modal');
+            renderAllViews();
+            showToast(`Saldo ${formatIDR(addAmt)} (${sourceType}) ditambahkan ke "${goal.name}".`);
+        }
+
+        function openEditGoalModal(goalId) {
+            const goal = (appState.goals || []).find((g) => g.id === goalId);
+            if (!goal) return;
+            const idEl = document.getElementById('edit-goal-id');
+            const nameEl = document.getElementById('edit-goal-name');
+            const targetEl = document.getElementById('edit-goal-target');
+            const currentEl = document.getElementById('edit-goal-current');
+            if (idEl) idEl.value = goal.id;
+            if (nameEl) nameEl.value = goal.name || '';
+            if (targetEl) targetEl.value = String(Number(goal.target) || 0);
+            if (currentEl) currentEl.value = String(Number(goal.current) || 0);
+            openModal('goal-edit-modal');
+        }
+
+        async function updateGoal(e) {
+            e.preventDefault();
+            const goalId = document.getElementById('edit-goal-id')?.value || '';
+            const name = (document.getElementById('edit-goal-name')?.value || '').trim();
+            const target = Number(document.getElementById('edit-goal-target')?.value) || 0;
+            const current = Number(document.getElementById('edit-goal-current')?.value) || 0;
+            if (!name || target <= 0) return;
+
+            const goals = appState.goals || [];
+            const goal = goals.find((g) => g.id === goalId);
+            if (!goal) return;
+
+            pushRecoverySnapshot('Sebelum Edit Target Tabungan');
+            goal.name = name;
+            goal.target = target;
+            goal.current = Math.max(0, current);
+
+            await saveState(true);
+            closeModal('goal-edit-modal');
+            renderAllViews();
+            showToast(`Target "${name}" diperbarui.`);
+        }
+
+        async function deleteGoal(goalId) {
+            const goals = appState.goals || [];
+            const targetGoal = goals.find((g) => g.id === goalId);
+            if (!targetGoal) return;
+            pushRecoverySnapshot('Sebelum Hapus Target Tabungan');
+            appState.goals = goals.filter((g) => g.id !== goalId);
+            await saveState(true);
+            renderAllViews();
+            showToast(`Target "${targetGoal.name}" dihapus.`);
         }
 
         async function saveDebt(e) {
@@ -1847,7 +2000,6 @@
                 if (!Array.isArray(appState.wallets)) appState.wallets = [];
                 if (!Array.isArray(appState.transactions)) appState.transactions = [];
 
-                // Pengeluaran dan pemasukan tidak otomatis membuat atau mengurangi kartu di Dompet & Rekening
                 if (type === 'transfer') {
                     const srcWallet = appState.wallets.find((w) => w.id === walletId);
                     const dstWallet = appState.wallets.find((w) => w.id === targetWalletId);
@@ -2187,7 +2339,6 @@
             const monthlyExpense = monthTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
             const netCashflow = monthlyIncome - monthlyExpense;
 
-            // Sisa saldo mencerminkan saldo dompet aktif dikurangi pengeluaran & kewajiban hutang
             const remainingBalance = totalBalance - totalExpenseAll - totalDebt;
 
             const elTotalBal = document.getElementById('kpi-total-balance');
@@ -2217,7 +2368,6 @@
                 elNet.className = `text-xl font-extrabold mt-1.5 ${netCashflow < 0 ? 'text-rose-400' : 'text-emerald-400'}`;
             }
 
-            // Running balance per transaction (newest to oldest)
             const sortedTxs = [...transactions].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0) || String(b.date || '').localeCompare(String(a.date || '')));
             let runningBalance = totalBalance;
             const txWithRunning = sortedTxs.map((tx) => {
@@ -2334,13 +2484,18 @@
             if (goalsGrid) {
                 const goals = appState.goals || [];
                 goalsGrid.innerHTML = goals.length
-                    ? goals.map((g) => {
+                    ? goals.map((g, idx) => {
+                        const goalId = g.id || `goal_idx_${idx}`;
+                        if (!g.id) g.id = goalId;
                         const pct = Math.min(100, Math.round(((Number(g.current) || 0) / (Number(g.target) || 1)) * 100));
                         return `
-                            <div class="glass-panel rounded-2xl p-4 space-y-2.5">
-                                <div class="flex justify-between text-sm font-bold text-white">
-                                    <span>${escapeHtml(g.name)}</span>
-                                    <span class="text-emerald-400">${pct}%</span>
+                            <div class="glass-panel rounded-2xl p-4 space-y-3">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div>
+                                        <p class="text-sm font-bold text-white">${escapeHtml(g.name)}</p>
+                                        ${g.sourceType ? `<span class="inline-block mt-1 px-2 py-0.5 rounded-md bg-slate-800 text-[11px] font-medium text-slate-300">Sumber: ${escapeHtml(g.sourceType)}</span>` : ''}
+                                    </div>
+                                    <span class="text-sm font-extrabold text-emerald-400">${pct}%</span>
                                 </div>
                                 <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
                                     <div class="h-full bg-emerald-400" style="width: ${pct}%"></div>
@@ -2348,6 +2503,11 @@
                                 <div class="flex justify-between text-xs text-slate-400">
                                     <span>Terkumpul: ${formatIDR(g.current)}</span>
                                     <span>Target: ${formatIDR(g.target)}</span>
+                                </div>
+                                <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-end gap-2">
+                                    <button type="button" onclick="openGoalTopUpModal('${escapeHtml(goalId)}')" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">+ Tambah Saldo</button>
+                                    <button type="button" onclick="openEditGoalModal('${escapeHtml(goalId)}')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Edit</button>
+                                    <button type="button" onclick="deleteGoal('${escapeHtml(goalId)}')" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold">Hapus</button>
                                 </div>
                             </div>
                         `;
@@ -2428,6 +2588,11 @@
             deleteWallet,
             saveBudget,
             saveGoal,
+            openGoalTopUpModal,
+            submitGoalTopUp,
+            openEditGoalModal,
+            updateGoal,
+            deleteGoal,
             saveDebt,
             deleteDebt,
             saveRecurring,

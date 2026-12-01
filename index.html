@@ -595,43 +595,60 @@
             <form onsubmit="saveMemberRename(event)" class="space-y-3">
                 <input type="hidden" id="rename-target-id">
                 <div>
-                    <label class="block text-xs font-semibold mb-1">Nama Tampilan di Ruang Bersama</label>
-                    <input type="text" id="rename-display-input" required maxlength="32" placeholder="Contoh: Ayah / Ibu / Aji" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
+                    <label class="block text-xs font-semibold mb-1">Nama Baru</label>
+                    <input type="text" id="rename-display-input" required maxlength="32" placeholder="Contoh: Ayah / Ibu / Budi" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
                 </div>
-                <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Simpan Nama</button>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Simpan Nama</button>
             </form>
         </div>
     </div>
 
-    <!-- MODAL: TRANSACTION -->
+    <!-- MODAL: ADD TRANSACTION -->
     <div id="tx-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl my-auto">
             <div class="flex items-center justify-between">
                 <h3 class="font-bold text-base">Catat Transaksi</h3>
-                <button type="button" onclick="closeModal('tx-modal')" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
+                <button type="button" onclick="closeModal('tx-modal')" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
 
-            <!-- Receipt Photo Scanner Banner -->
-            <div class="p-3 rounded-2xl bg-emerald-50/80 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 space-y-2.5">
+            <!-- Drag & Drop Receipt Scanner Zone -->
+            <div id="receipt-drop-zone"
+                 role="button"
+                 tabindex="0"
+                 onclick="triggerReceiptFilePicker()"
+                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();triggerReceiptFilePicker();}"
+                 ondragenter="handleReceiptDragEnter(event)"
+                 ondragover="handleReceiptDragOver(event)"
+                 ondragleave="handleReceiptDragLeave(event)"
+                 ondrop="handleReceiptDrop(event)"
+                 class="p-3.5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-500/10 border-2 border-dashed border-emerald-300 dark:border-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 transition cursor-pointer space-y-2.5 select-none">
                 <div class="flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                        <p class="text-xs font-bold text-emerald-800 dark:text-emerald-300">Scan / Upload Foto Struk</p>
-                        <p id="receipt-scan-status" class="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 truncate">Pilih foto struk (JPG/PNG/WebP) untuk isi otomatis</p>
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                            <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-emerald-800 dark:text-emerald-300">Drag & Drop Foto Struk di Sini</p>
+                            <p id="receipt-scan-status" class="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 truncate">Tarik gambar ke sini, klik untuk pilih file, atau tekan Ctrl+V</p>
+                        </div>
                     </div>
-                    <label class="shrink-0 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm">
+                    <span class="shrink-0 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm">
                         <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
-                        <span>Pilih Foto</span>
-                        <input type="file" id="receipt-file-input" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.bmp" onchange="handleReceiptPhotoUpload(event)" class="hidden">
-                    </label>
+                        <span>Pilih / Drop</span>
+                    </span>
                 </div>
-                <div id="receipt-preview-wrap" class="hidden flex items-center gap-3 pt-2 border-t border-emerald-200/70 dark:border-emerald-500/20">
-                    <img id="receipt-preview-img" alt="Pratinjau Struk" class="w-14 h-14 rounded-xl object-cover border border-emerald-300/70">
-                    <div class="min-w-0 flex-1 text-[11px] text-slate-600 dark:text-slate-300">
-                        <p id="receipt-file-name" class="font-semibold truncate">struk.jpg</p>
-                        <p id="receipt-ocr-hint" class="text-slate-500 dark:text-slate-400">Siap diproses</p>
+                <input type="file" id="receipt-file-input" accept="image/*" onchange="handleReceiptPhotoUpload(event)" class="hidden">
+                <div id="receipt-preview-wrap" onclick="event.stopPropagation()" class="hidden flex items-center justify-between gap-3 pt-2.5 border-t border-emerald-200/80 dark:border-emerald-500/25">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <img id="receipt-preview-img" alt="Pratinjau Struk" class="w-14 h-14 rounded-xl object-cover border border-emerald-300/70 shrink-0">
+                        <div class="min-w-0 flex-1 text-[11px] text-slate-600 dark:text-slate-300">
+                            <p id="receipt-file-name" class="font-semibold truncate">struk.jpg</p>
+                            <p id="receipt-ocr-hint" class="text-slate-500 dark:text-slate-400 truncate">Siap diproses</p>
+                        </div>
                     </div>
+                    <button type="button" onclick="clearReceiptAttachment()" class="px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-800 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold border border-rose-200/70 dark:border-rose-500/30 shrink-0">
+                        Hapus
+                    </button>
                 </div>
             </div>
 
@@ -1494,11 +1511,11 @@
                 reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
                 reader.onload = () => {
                     const img = new Image();
-                    img.onerror = () => reject(new Error('Format gambar tidak valid'));
+                    img.onerror = () => reject(new Error('Format gambar tidak didukung'));
                     img.onload = () => {
                         let { width, height } = img;
                         if (width > maxDim || height > maxDim) {
-                            if (width > height) {
+                            if (width >= height) {
                                 height = Math.round((height * maxDim) / width);
                                 width = maxDim;
                             } else {
@@ -1511,11 +1528,13 @@
                         canvas.height = height;
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0, width, height);
-                        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                        const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
                         resolve({
                             dataUrl,
-                            base64: dataUrl.split(',')[1],
-                            mimeType: 'image/jpeg'
+                            base64: dataUrl.split(',')[1] || '',
+                            mimeType: 'image/jpeg',
+                            width,
+                            height
                         });
                     };
                     img.src = reader.result;
@@ -1524,150 +1543,231 @@
             });
         }
 
-        function parseReceiptTextHeuristics(rawText) {
-            const text = String(rawText || '');
-            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-            let amount = 0;
+        function inferReceiptDetailsFromText(rawText = '') {
+            const clean = String(rawText || '').trim();
+            const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            let detectedAmount = 0;
 
-            // Prioritize lines containing TOTAL / GRAND TOTAL / BAYAR / TUNAI
-            const totalRegex = /(grand\s*total|total\s*bayar|total\s*belanja|total|jumlah|tagihan|bayar)\D{0,15}(?:rp\.?\s*)?([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]{4,9})/i;
-            for (const line of lines) {
-                const m = line.match(totalRegex);
-                if (m && m[2]) {
-                    const parsed = parseInt(m[2].replace(/[.,]/g, ''), 10);
-                    if (parsed >= 500 && parsed <= 500000000) {
-                        amount = Math.max(amount, parsed);
+            // Prioritize lines containing TOTAL / BAYAR / GRAND TOTAL / RP
+            const totalPriorityLines = lines.filter(l => /(grand\s*total|total\s*bayar|total|bayar|tagihan|jumlah|subtotal|rp)/i.test(l));
+            const candidateLines = totalPriorityLines.length ? [...totalPriorityLines, ...lines] : lines;
+
+            for (const line of candidateLines) {
+                const matches = line.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,9})(?:[.,]\d{1,2})?/gi);
+                if (matches) {
+                    for (const m of matches) {
+                        const normalized = m.replace(/rp/gi, '').trim();
+                        // Remove trailing decimal cents if formatted like 50.000,00 or 50000.00
+                        const mainPart = normalized.split(',')[0].replace(/\.(?=\d{3})/g, '').replace(/[^0-9]/g, '');
+                        const val = parseInt(mainPart, 10);
+                        if (!Number.isNaN(val) && val >= 500 && val <= 500000000) {
+                            if (val > detectedAmount) detectedAmount = val;
+                        }
                     }
                 }
+                if (detectedAmount > 0 && totalPriorityLines.includes(line)) break;
             }
 
-            // Fallback: pick largest currency-formatted number
-            if (!amount) {
-                const numMatches = text.match(/(?:rp\.?\s*)?([0-9]{1,3}(?:[.,][0-9]{3})+)/gi) || [];
-                for (const token of numMatches) {
-                    const cleaned = parseInt(token.replace(/[^0-9]/g, ''), 10);
-                    if (cleaned >= 1000 && cleaned <= 500000000) {
-                        amount = Math.max(amount, cleaned);
-                    }
-                }
+            // Detect date YYYY-MM-DD or DD/MM/YYYY or DD-MM-YYYY
+            let detectedDate = document.getElementById('tx-date')?.value || new Date().toISOString().slice(0, 10);
+            const isoMatch = clean.match(/\b(20\d{2})[-/](0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])\b/);
+            const idDateMatch = clean.match(/\b(0?[1-9]|[12]\d|3[01])[-/](0?[1-9]|1[0-2])[-/](20\d{2})\b/);
+            if (isoMatch) {
+                detectedDate = `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+            } else if (idDateMatch) {
+                detectedDate = `${idDateMatch[3]}-${idDateMatch[2].padStart(2, '0')}-${idDateMatch[1].padStart(2, '0')}`;
             }
 
-            // Guess merchant / description from top non-numeric line
-            const merchantLine = lines.find(l => l.length >= 3 && !/^[0-9\s\-/:.,]+$/.test(l) && !/struk|nota|receipt|npwp|jl\.|jalan/i.test(l));
-            const lower = text.toLowerCase();
+            // Detect category & merchant note
+            const lowerAll = clean.toLowerCase();
             let category = 'Belanja Harian';
-            if (/kopi|coffee|cafe|resto|warung|makan|ayam|nasi|bakso|mie|burger|pizza|minum|teh|boba|indomaret|alfamart/.test(lower)) {
-                category = /indomaret|alfamart|supermarket|mart/.test(lower) ? 'Belanja Harian' : 'Makanan & Minuman';
-            } else if (/pertamina|shell|spbu|bensin|parkir|tol|grab|gojek|kereta|tiket/.test(lower)) {
+            if (/(kopi|coffee|resto|restoran|warung|makan|minum|cafe|bakery|bakso|ayam|nasi|mie|pizza|burger)/i.test(lowerAll)) {
+                category = 'Makanan & Minuman';
+            } else if (/(bensin|pertamina|shell|grab|gojek|tol|parkir|tiket|kereta|bus|trans)/i.test(lowerAll)) {
                 category = 'Transportasi';
-            } else if (/pln|listrik|pdam|wifi|internet|pulsa|telkomsel|indihome/.test(lower)) {
+            } else if (/(pln|listrik|pdam|air|wifi|internet|pulsa|token|tagihan)/i.test(lowerAll)) {
                 category = 'Tagihan & Utilitas';
-            } else if (/apotek|kimia farma|klinik|rumah sakit|obat|dokter/.test(lower)) {
+            } else if (/(apotek|klinik|rumah sakit|obat|dokter|kimia farma|guardian)/i.test(lowerAll)) {
                 category = 'Kesehatan';
             }
 
-            return {
-                amount,
-                note: merchantLine ? `Struk: ${merchantLine.slice(0, 45)}` : 'Belanja (Scan Struk)',
-                category
-            };
+            const merchantLine = lines.find(l => l.length >= 3 && l.length <= 45 && !/^(struk|receipt|nota|tax|npwp|kasir|tgl|tanggal|total|tunai|cash|kembalian)/i.test(l) && !/^\d+[\d\s.,/-]*$/.test(l));
+            const note = merchantLine ? `Struk: ${merchantLine}` : 'Transaksi dari Foto Struk';
+
+            return { amount: detectedAmount, date: detectedDate, category, note };
         }
 
-        async function runLocalTesseractOCR(dataUrl) {
-            if (!window.Tesseract) {
-                await new Promise((resolve, reject) => {
-                    const script = document.createElement('script');
-                    script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-                    script.onload = resolve;
-                    script.onerror = reject;
-                    document.head.appendChild(script);
-                });
+        let currentReceiptDataUrl = '';
+        let receiptDragCounter = 0;
+
+        function triggerReceiptFilePicker() {
+            const input = document.getElementById('receipt-file-input');
+            if (input) input.click();
+        }
+
+        function setReceiptDropZoneHighlight(active) {
+            const zone = document.getElementById('receipt-drop-zone');
+            if (!zone) return;
+            if (active) {
+                zone.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-100/90', 'dark:bg-emerald-500/20', 'border-emerald-600');
+            } else {
+                zone.classList.remove('ring-2', 'ring-emerald-500', 'bg-emerald-100/90', 'dark:bg-emerald-500/20', 'border-emerald-600');
             }
-            const res = await window.Tesseract.recognize(dataUrl, 'eng+ind');
-            return parseReceiptTextHeuristics(res?.data?.text || '');
         }
 
-        async function handleReceiptPhotoUpload(event) {
-            const file = event.target.files?.[0];
+        function handleReceiptDragEnter(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            receiptDragCounter += 1;
+            setReceiptDropZoneHighlight(true);
+        }
+
+        function handleReceiptDragOver(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+            setReceiptDropZoneHighlight(true);
+        }
+
+        function handleReceiptDragLeave(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            receiptDragCounter = Math.max(0, receiptDragCounter - 1);
+            if (receiptDragCounter === 0) setReceiptDropZoneHighlight(false);
+        }
+
+        async function handleReceiptDrop(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            receiptDragCounter = 0;
+            setReceiptDropZoneHighlight(false);
+            const droppedFiles = e.dataTransfer?.files;
+            if (droppedFiles && droppedFiles.length > 0) {
+                const imgFile = Array.from(droppedFiles).find(f => f.type?.startsWith('image/')) || droppedFiles[0];
+                await processReceiptFile(imgFile);
+            }
+        }
+
+        function clearReceiptAttachment() {
+            currentReceiptDataUrl = '';
+            const input = document.getElementById('receipt-file-input');
+            if (input) input.value = '';
+            const previewWrap = document.getElementById('receipt-preview-wrap');
+            if (previewWrap) previewWrap.classList.add('hidden');
+            const statusEl = document.getElementById('receipt-scan-status');
+            if (statusEl) statusEl.textContent = 'Tarik gambar ke sini, klik untuk pilih file, atau tekan Ctrl+V';
+        }
+
+        async function processReceiptFile(file) {
             if (!file) return;
+            if (file.type && !file.type.startsWith('image/')) {
+                showToast('Harap pilih atau tarik file gambar struk (JPG, PNG, WebP).', 'error');
+                return;
+            }
 
             const statusEl = document.getElementById('receipt-scan-status');
             const previewWrap = document.getElementById('receipt-preview-wrap');
             const previewImg = document.getElementById('receipt-preview-img');
             const fileNameEl = document.getElementById('receipt-file-name');
-            const ocrHintEl = document.getElementById('receipt-ocr-hint');
+            const hintEl = document.getElementById('receipt-ocr-hint');
 
             try {
-                statusEl.textContent = 'Memproses gambar struk...';
-                const compressed = await compressReceiptImage(file);
-                previewImg.src = compressed.dataUrl;
-                fileNameEl.textContent = file.name;
-                ocrHintEl.textContent = 'Membaca nominal & item...';
-                previewWrap.classList.remove('hidden');
+                if (statusEl) statusEl.textContent = 'Mengompres & memindai foto struk...';
+                const compressed = await compressReceiptImage(file, 1024);
+                currentReceiptDataUrl = compressed.dataUrl;
 
-                let extracted = null;
-                const apiKey = "";
-                if (apiKey) {
-                    try {
-                        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                contents: [{
-                                    parts: [
-                                        { text: 'Ekstrak data struk belanja ini ke JSON dengan field: amount (angka integer total bayar), note (nama toko/ringkasan item singkat), category (pilih salah satu: Makanan & Minuman, Transportasi, Belanja Harian, Tagihan & Utilitas, Hiburan, Kesehatan, Pendidikan, Lainnya), date (YYYY-MM-DD jika terlihat).' },
-                                        { inlineData: { mimeType: compressed.mimeType, data: compressed.base64 } }
-                                    ]
-                                }],
-                                generationConfig: { responseMimeType: 'application/json' }
-                            })
-                        });
-                        if (resp.ok) {
-                            const data = await resp.json();
-                            const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-                            if (rawJson) extracted = JSON.parse(rawJson);
-                        }
-                    } catch (_) {}
-                }
-
-                if (!extracted || !extracted.amount) {
-                    statusEl.textContent = 'Membaca teks struk (OCR)...';
-                    extracted = await runLocalTesseractOCR(compressed.dataUrl);
-                }
+                if (previewWrap) previewWrap.classList.remove('hidden');
+                if (previewImg) previewImg.src = compressed.dataUrl;
+                if (fileNameEl) fileNameEl.textContent = file.name || 'struk-paste.jpg';
+                if (hintEl) hintEl.textContent = 'Membaca nominal, kategori & tanggal...';
 
                 setTxType('expense');
-                if (extracted?.amount > 0) {
-                    document.getElementById('tx-amount').value = Math.round(Number(extracted.amount));
-                }
-                if (extracted?.note) {
-                    document.getElementById('tx-note').value = extracted.note;
-                }
-                if (extracted?.category) {
-                    const catSelect = document.getElementById('tx-category');
-                    if (Array.from(catSelect.options).some(o => o.value === extracted.category)) {
-                        catSelect.value = extracted.category;
+
+                let extracted = { amount: 0, date: '', category: '', note: '' };
+                try {
+                    const ocrResp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{
+                                role: 'user',
+                                parts: [
+                                    { text: 'Baca struk belanja ini. Kembalikan JSON valid saja dengan field: amount (angka bulat rupiah total akhir tanpa titik/koma), category (salah satu dari: Makanan & Minuman, Transportasi, Belanja Harian, Tagihan & Utilitas, Hiburan, Kesehatan, Pendidikan, Lainnya), date (YYYY-MM-DD jika ada), note (nama toko & ringkasan item singkat).' },
+                                    { inlineData: { mimeType: compressed.mimeType, data: compressed.base64 } }
+                                ]
+                            }],
+                            generationConfig: { responseMimeType: 'application/json' }
+                        })
+                    });
+                    if (ocrResp.ok) {
+                        const ocrJson = await ocrResp.json();
+                        const rawCandidate = ocrJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                        const parsed = JSON.parse(rawCandidate);
+                        extracted = {
+                            amount: Number(parsed.amount) || 0,
+                            date: parsed.date || '',
+                            category: parsed.category || '',
+                            note: parsed.note || ''
+                        };
                     }
-                }
-                if (extracted?.date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.date)) {
-                    document.getElementById('tx-date').value = extracted.date;
+                } catch (_) {
+                    // Fallback to local text/filename heuristic when offline or outside proxy
                 }
 
-                if (extracted?.amount > 0) {
-                    statusEl.textContent = `Struk terbaca: Rp ${formatNumber(extracted.amount)}`;
-                    ocrHintEl.textContent = `${extracted.note || 'Item terdeteksi'} • ${extracted.category || 'Pengeluaran'}`;
-                    showToast('Foto struk berhasil dipindai ke form!');
-                } else {
-                    statusEl.textContent = 'Foto struk terpasang. Silakan lengkapi nominal jika belum terbaca.';
-                    ocrHintEl.textContent = 'Pratinjau terlampir — cek kembali angka nominal';
-                    showToast('Foto struk berhasil diunggah.', 'info');
+                if (!extracted.amount && !extracted.note) {
+                    const fallback = inferReceiptDetailsFromText(file.name || '');
+                    extracted = { ...fallback, amount: extracted.amount || fallback.amount };
                 }
+
+                if (extracted.amount > 0) {
+                    document.getElementById('tx-amount').value = Math.round(extracted.amount);
+                }
+                if (extracted.date && /^\d{4}-\d{2}-\d{2}$/.test(extracted.date)) {
+                    document.getElementById('tx-date').value = extracted.date;
+                }
+                if (extracted.category) {
+                    const catSelect = document.getElementById('tx-category');
+                    const exists = Array.from(catSelect.options).some(opt => opt.value === extracted.category);
+                    if (exists) catSelect.value = extracted.category;
+                }
+                if (extracted.note) {
+                    document.getElementById('tx-note').value = extracted.note;
+                }
+
+                if (statusEl) statusEl.textContent = extracted.amount > 0
+                    ? `Terdeteksi nominal Rp ${Number(extracted.amount).toLocaleString('id-ID')}`
+                    : 'Foto terpasang — silakan lengkapi nominal bila belum terbaca';
+                if (hintEl) hintEl.textContent = extracted.note || 'Foto struk siap disimpan bersama transaksi';
+                showToast('Foto struk berhasil diproses!');
             } catch (err) {
-                statusEl.textContent = 'Gagal membaca gambar struk.';
-                showToast('Gagal memproses foto struk: ' + err.message, 'error');
-            } finally {
-                event.target.value = '';
+                if (statusEl) statusEl.textContent = 'Gagal membaca gambar, coba file foto lain';
+                showToast(err?.message || 'Gagal memproses foto struk.', 'error');
             }
         }
+
+        async function handleReceiptPhotoUpload(event) {
+            const file = event?.target?.files?.[0];
+            if (file) {
+                await processReceiptFile(file);
+            }
+        }
+
+        document.addEventListener('paste', async (e) => {
+            const txModal = document.getElementById('tx-modal');
+            if (!txModal || txModal.classList.contains('hidden')) return;
+            const items = e.clipboardData?.items;
+            if (!items) return;
+            for (const item of items) {
+                if (item.type && item.type.startsWith('image/')) {
+                    const blob = item.getAsFile();
+                    if (blob) {
+                        e.preventDefault();
+                        await processReceiptFile(blob);
+                        break;
+                    }
+                }
+            }
+        });
 
         // Formatting Helpers
         function formatIDR(num) {
@@ -1821,13 +1921,13 @@
             populateSelectOptions();
         }
 
-        function openTransactionModal() {
+        function openTransactionModal(defaultType = 'expense') {
+            populateSelectOptions();
+            setTxType(defaultType);
             document.getElementById('tx-amount').value = '';
-            document.getElementById('tx-note').value = '';
             document.getElementById('tx-date').value = new Date().toISOString().slice(0, 10);
-            document.getElementById('receipt-preview-wrap').classList.add('hidden');
-            document.getElementById('receipt-scan-status').textContent = 'Pilih foto struk (JPG/PNG/WebP) untuk isi otomatis';
-            setTxType('expense');
+            document.getElementById('tx-note').value = '';
+            clearReceiptAttachment();
             openModal('tx-modal');
         }
 
@@ -1861,33 +1961,35 @@
             const date = document.getElementById('tx-date').value || new Date().toISOString().slice(0, 10);
             const note = (document.getElementById('tx-note').value || '').trim() || category;
             const me = getCurrentMemberIdentity();
-
-            const wallet = appState.wallets.find(w => w.id === walletId);
-            if (wallet) {
-                if (type === 'income') wallet.balance += amount;
-                else if (type === 'expense') wallet.balance -= amount;
-                else if (type === 'transfer') {
-                    wallet.balance -= amount;
-                    const dest = appState.wallets.find(w => w.id === toWalletId);
-                    if (dest) dest.balance += amount;
-                }
-            }
-
-            appState.transactions.unshift({
+            const newTx = {
                 id: 'tx-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
                 type,
                 amount,
-                category,
+                category: type === 'transfer' ? 'Transfer' : category,
                 walletId,
                 toWalletId: type === 'transfer' ? toWalletId : null,
                 date,
-                note,
-                authorName: me.name
-            });
+                note: note || (type === 'transfer' ? 'Transfer antar dompet' : category),
+                receiptImage: currentReceiptDataUrl || null,
+                createdBy: me.id,
+                createdByName: me.name,
+                createdAt: new Date().toISOString()
+            };
 
+            appState.transactions.unshift(newTx);
+            const targetWallet = appState.wallets.find(w => w.id === walletId);
+            if (targetWallet) {
+                if (type === 'income') targetWallet.balance += amount;
+                else if (type === 'expense') targetWallet.balance -= amount;
+                else if (type === 'transfer') {
+                    targetWallet.balance -= amount;
+                    const destWallet = appState.wallets.find(w => w.id === toWalletId);
+                    if (destWallet) destWallet.balance += amount;
+                }
+            }
             saveState(true);
-            renderAll();
             closeModal('tx-modal');
+            renderAll();
             showToast('Transaksi berhasil disimpan!');
         }
 
@@ -2518,6 +2620,12 @@
             setTxType,
             saveTransaction,
             deleteTransaction,
+            triggerReceiptFilePicker,
+            handleReceiptDragEnter,
+            handleReceiptDragOver,
+            handleReceiptDragLeave,
+            handleReceiptDrop,
+            clearReceiptAttachment,
             handleReceiptPhotoUpload,
             openWalletModal,
             saveWallet,

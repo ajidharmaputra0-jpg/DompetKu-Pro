@@ -2195,12 +2195,15 @@
 
             const totalBalance = wallets.reduce((s, w) => s + (Number(w.balance) || 0), 0);
             const totalDebt = debts.filter((d) => d.type === 'hutang').reduce((s, d) => s + (Number(d.amount) || 0), 0);
-            const remainingBalance = totalBalance - totalDebt;
+            const totalExpenseAll = transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
 
             const monthTxs = transactions.filter((t) => !selectedMonth || (t.date || '').startsWith(selectedMonth));
             const monthlyIncome = monthTxs.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
             const monthlyExpense = monthTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
             const netCashflow = monthlyIncome - monthlyExpense;
+
+            // Sisa saldo mencerminkan saldo dompet aktif dikurangi pengeluaran & kewajiban hutang
+            const remainingBalance = totalBalance - totalExpenseAll - totalDebt;
 
             const elTotalBal = document.getElementById('kpi-total-balance');
             const elWalletCnt = document.getElementById('kpi-wallet-count');
@@ -2212,8 +2215,16 @@
 
             if (elTotalBal) elTotalBal.textContent = formatIDR(totalBalance);
             if (elWalletCnt) elWalletCnt.textContent = `${wallets.length} dompet aktif`;
-            if (elRemBal) elRemBal.textContent = formatIDR(remainingBalance);
-            if (elRemNote) elRemNote.textContent = totalDebt > 0 ? `Saldo dikurangi hutang ${formatIDR(totalDebt)}` : 'Setelah kewajiban hutang';
+            if (elRemBal) {
+                elRemBal.textContent = formatIDR(remainingBalance);
+                elRemBal.className = `text-xl font-extrabold mt-1.5 ${remainingBalance < 0 ? 'text-rose-400' : 'text-emerald-300'}`;
+            }
+            if (elRemNote) {
+                const notes = [];
+                if (totalExpenseAll > 0) notes.push(`pengeluaran ${formatIDR(totalExpenseAll)}`);
+                if (totalDebt > 0) notes.push(`hutang ${formatIDR(totalDebt)}`);
+                elRemNote.textContent = notes.length ? `Setelah ${notes.join(' & ')}` : 'Setelah pengeluaran & hutang';
+            }
             if (elInc) elInc.textContent = formatIDR(monthlyIncome);
             if (elExp) elExp.textContent = formatIDR(monthlyExpense);
             if (elNet) {

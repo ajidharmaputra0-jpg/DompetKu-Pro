@@ -684,6 +684,39 @@
         </div>
     </div>
 
+    <!-- MODAL: EDIT WALLET (NAMA, TIPE & NOMINAL SALDO) -->
+    <div id="wallet-edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-md rounded-2xl p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold text-white">Edit Dompet / Rekening</h3>
+                <button onclick="closeModal('wallet-edit-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800">✕</button>
+            </div>
+            <form onsubmit="updateWallet(event)" class="space-y-3.5">
+                <input type="hidden" id="edit-wallet-id">
+                <div>
+                    <label for="edit-wallet-name" class="block text-xs font-semibold text-slate-300 mb-1">Nama Dompet</label>
+                    <input type="text" id="edit-wallet-name" required placeholder="Contoh: BCA, GoPay, CASH" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-brand-500">
+                </div>
+                <div>
+                    <label for="edit-wallet-type" class="block text-xs font-semibold text-slate-300 mb-1">Tipe</label>
+                    <select id="edit-wallet-type" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-brand-500">
+                        <option value="Rekening Bank">Rekening Bank</option>
+                        <option value="E-Wallet">E-Wallet</option>
+                        <option value="Kas Tunai">Kas Tunai</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="edit-wallet-balance" class="block text-xs font-semibold text-slate-300 mb-1">Nominal Saldo (Rp)</label>
+                    <input type="number" id="edit-wallet-balance" step="any" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-brand-500">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('wallet-edit-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-semibold text-slate-300">Batal</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-bold text-white">Simpan Perubahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- MODAL: BUDGET -->
     <div id="budget-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
         <div class="glass-panel w-full max-w-md rounded-2xl p-6 space-y-4 shadow-2xl">
@@ -1385,6 +1418,43 @@
             populateSelectOptions();
             renderAllViews();
             showToast(`Dompet "${name}" ditambahkan.`);
+        }
+
+        function openEditWalletModal(walletId) {
+            const wallet = (appState.wallets || []).find((w) => w.id === walletId);
+            if (!wallet) return;
+            const idEl = document.getElementById('edit-wallet-id');
+            const nameEl = document.getElementById('edit-wallet-name');
+            const typeEl = document.getElementById('edit-wallet-type');
+            const balanceEl = document.getElementById('edit-wallet-balance');
+            if (idEl) idEl.value = wallet.id;
+            if (nameEl) nameEl.value = wallet.name || '';
+            if (typeEl) typeEl.value = wallet.type || 'Rekening Bank';
+            if (balanceEl) balanceEl.value = String(Number(wallet.balance) || 0);
+            openModal('wallet-edit-modal');
+        }
+
+        async function updateWallet(e) {
+            e.preventDefault();
+            const walletId = document.getElementById('edit-wallet-id')?.value || '';
+            const name = (document.getElementById('edit-wallet-name')?.value || '').trim();
+            const type = document.getElementById('edit-wallet-type')?.value || 'Rekening Bank';
+            const balance = Number(document.getElementById('edit-wallet-balance')?.value) || 0;
+            if (!name) return;
+
+            const wallet = (appState.wallets || []).find((w) => w.id === walletId);
+            if (!wallet) return;
+
+            pushRecoverySnapshot('Sebelum Edit Dompet');
+            wallet.name = name;
+            wallet.type = type;
+            wallet.balance = balance;
+
+            await saveState(true);
+            closeModal('wallet-edit-modal');
+            populateSelectOptions();
+            renderAllViews();
+            showToast(`Dompet "${name}" diperbarui.`);
         }
 
         async function deleteWallet(walletId) {
@@ -2520,7 +2590,10 @@
                                     <p class="text-lg font-extrabold text-emerald-400 mt-1">${formatIDR(liveRemaining)}</p>
                                     <p class="text-[11px] text-slate-400 mt-0.5">Saldo awal: ${formatIDR(baseBal)}</p>
                                 </div>
-                                <button type="button" onclick="deleteWallet('${escapeHtml(w.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold">Hapus</button>
+                                <div class="flex flex-col sm:flex-row items-end sm:items-center gap-2 shrink-0">
+                                    <button type="button" onclick="openEditWalletModal('${escapeHtml(w.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Edit</button>
+                                    <button type="button" onclick="deleteWallet('${escapeHtml(w.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold">Hapus</button>
+                                </div>
                             </div>
                         `;
                     }).join('')
@@ -2658,6 +2731,8 @@
             openModal,
             closeModal,
             saveWallet,
+            openEditWalletModal,
+            updateWallet,
             deleteWallet,
             saveBudget,
             saveGoal,

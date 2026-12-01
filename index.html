@@ -751,11 +751,8 @@
             <form onsubmit="submitGoalTopUp(event)" class="space-y-3.5">
                 <input type="hidden" id="goal-topup-id">
                 <div>
-                    <label for="goal-topup-source" class="block text-xs font-semibold text-slate-300 mb-1">Sumber Saldo</label>
+                    <label for="goal-topup-source" class="block text-xs font-semibold text-slate-300 mb-1">Sumber Saldo (Dompet Anda)</label>
                     <select id="goal-topup-source" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-400">
-                        <option value="Uang Tunai">Uang Tunai</option>
-                        <option value="E-Wallet">E-Wallet</option>
-                        <option value="Rekening">Rekening</option>
                     </select>
                 </div>
                 <div>
@@ -1365,174 +1362,13 @@
 
             const txWallet = document.getElementById('tx-wallet');
             const txTargetWallet = document.getElementById('tx-target-wallet');
+            const goalTopUpSource = document.getElementById('goal-topup-source');
             if (txWallet) txWallet.innerHTML = walletOptions;
             if (txTargetWallet) txTargetWallet.innerHTML = walletOptions;
-        }
-
-        function setTxType(type) {
-            const hiddenType = document.getElementById('tx-type');
-            if (hiddenType) hiddenType.value = type;
-
-            const btnExp = document.getElementById('tx-type-expense');
-            const btnInc = document.getElementById('tx-type-income');
-            const btnTrf = document.getElementById('tx-type-transfer');
-            const catGroup = document.getElementById('tx-category-group');
-            const trfGroup = document.getElementById('tx-target-wallet-group');
-
-            if (btnExp) btnExp.className = type === 'expense' ? 'py-2 rounded-lg text-xs font-bold bg-rose-600 text-white' : 'py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white';
-            if (btnInc) btnInc.className = type === 'income' ? 'py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white' : 'py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white';
-            if (btnTrf) btnTrf.className = type === 'transfer' ? 'py-2 rounded-lg text-xs font-bold bg-sky-600 text-white' : 'py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white';
-
-            if (catGroup) catGroup.classList.toggle('hidden', type === 'transfer');
-            if (trfGroup) trfGroup.classList.toggle('hidden', type !== 'transfer');
-        }
-
-        function openTransactionModal(defaultType = 'expense') {
-            populateSelectOptions();
-            setTxType(defaultType);
-            const dateInput = document.getElementById('tx-date');
-            if (dateInput && !dateInput.value) {
-                dateInput.value = new Date().toISOString().slice(0, 10);
-            }
-            const amtInput = document.getElementById('tx-amount');
-            const noteInput = document.getElementById('tx-note');
-            if (amtInput) amtInput.value = '';
-            if (noteInput) noteInput.value = '';
-            clearReceiptAttachment();
-            openModal('tx-modal');
-        }
-
-        function pushRecoverySnapshot(reason = 'Perubahan Data') {
-            const snap = {
-                id: `snap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                reason,
-                savedAt: Date.now(),
-                txCount: (appState.transactions || []).length,
-                state: JSON.parse(JSON.stringify(appState))
-            };
-            const list = recoverySnapshotsStore[activeSpaceMode] || [];
-            list.unshift(snap);
-            recoverySnapshotsStore[activeSpaceMode] = list.slice(0, 15);
-        }
-
-        async function deleteTransaction(txId) {
-            const txs = appState.transactions || [];
-            const idx = txs.findIndex((t) => t.id === txId);
-            if (idx === -1) return;
-            pushRecoverySnapshot('Sebelum Hapus Transaksi');
-            const tx = txs[idx];
-            const amt = Number(tx.amount) || 0;
-            if (tx.type === 'transfer') {
-                const srcWallet = (appState.wallets || []).find((w) => w.id === tx.walletId);
-                const dstWallet = (appState.wallets || []).find((w) => w.id === tx.targetWalletId);
-                if (srcWallet) srcWallet.balance = (Number(srcWallet.balance) || 0) + amt;
-                if (dstWallet) dstWallet.balance = (Number(dstWallet.balance) || 0) - amt;
-            }
-            txs.splice(idx, 1);
-            await saveState(true);
-            renderAllViews();
-            showToast('Transaksi dihapus (cadangan tersimpan di Pulihkan Data Terhapus).');
-        }
-
-        function handleReceiptDragOver(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            document.getElementById('receipt-dropzone')?.classList.add('dropzone-active');
-        }
-
-        function handleReceiptDragLeave(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            document.getElementById('receipt-dropzone')?.classList.remove('dropzone-active');
-        }
-
-        function handleReceiptDrop(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            document.getElementById('receipt-dropzone')?.classList.remove('dropzone-active');
-            const file = e.dataTransfer?.files?.[0];
-            if (file) processReceiptFile(file);
-        }
-
-        function handleReceiptFileSelect(e) {
-            const file = e.target?.files?.[0];
-            if (file) processReceiptFile(file);
-        }
-
-        function clearReceiptAttachment() {
-            currentReceiptDataUrl = '';
-            const input = document.getElementById('receipt-file-input');
-            if (input) input.value = '';
-            const previewBox = document.getElementById('receipt-preview-box');
-            const statusText = document.getElementById('receipt-status-text');
-            if (previewBox) previewBox.classList.add('hidden');
-            if (statusText) statusText.textContent = 'Klik pilih foto, tarik file ke kotak, atau tekan Ctrl+V untuk baca otomatis';
-        }
-
-        function readFileAsDataUrl(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(String(reader.result || ''));
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
-        }
-
-        async function processReceiptFile(file) {
-            if (!file || !file.type?.startsWith('image/')) {
-                showToast('Pilih file gambar struk (JPG, PNG, WebP).', true);
-                return;
-            }
-            try {
-                const dataUrl = await readFileAsDataUrl(file);
-                currentReceiptDataUrl = dataUrl;
-                const previewBox = document.getElementById('receipt-preview-box');
-                const previewImg = document.getElementById('receipt-preview-img');
-                const fileNameEl = document.getElementById('receipt-file-name');
-                const ocrHintEl = document.getElementById('receipt-ocr-hint');
-                const statusText = document.getElementById('receipt-status-text');
-
-                if (previewBox) {
-                    previewBox.classList.remove('hidden');
-                    previewBox.classList.add('flex');
-                }
-                if (previewImg) previewImg.src = dataUrl;
-                if (fileNameEl) fileNameEl.textContent = file.name || 'struk.jpg';
-                if (ocrHintEl) ocrHintEl.textContent = 'Memindai teks struk...';
-                if (statusText) statusText.textContent = 'Membaca nominal & catatan dari foto struk...';
-
-                const noteInput = document.getElementById('tx-note');
-                if (noteInput && !noteInput.value.trim()) {
-                    noteInput.value = `Struk: ${(file.name || 'Belanja').replace(/\.[^.]+$/, '')}`;
-                }
-
-                if (typeof Tesseract !== 'undefined') {
-                    const result = await Tesseract.recognize(dataUrl, 'ind+eng');
-                    const rawText = result?.data?.text || '';
-                    const numberMatches = rawText.match(/(?:rp\.?\s*)?([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]{4,9})/gi) || [];
-                    let bestAmount = 0;
-                    for (const rawNum of numberMatches) {
-                        const cleaned = Number(rawNum.replace(/[^0-9]/g, ''));
-                        if (cleaned >= 1000 && cleaned <= 1000000000 && cleaned > bestAmount) {
-                            bestAmount = cleaned;
-                        }
-                    }
-                    const amtInput = document.getElementById('tx-amount');
-                    if (bestAmount > 0 && amtInput && !amtInput.value) {
-                        amtInput.value = String(bestAmount);
-                    }
-                    if (ocrHintEl) {
-                        ocrHintEl.textContent = bestAmount > 0
-                            ? `Terdeteksi nominal ${formatIDR(bestAmount)}`
-                            : 'Foto terpasang — silakan cek/lengkapi nominal';
-                    }
-                } else if (ocrHintEl) {
-                    ocrHintEl.textContent = 'Foto struk terpasang';
-                }
-                if (statusText) statusText.textContent = 'Foto struk siap disimpan bersama transaksi';
-            } catch (err) {
-                console.warn('Receipt scan warning:', err);
-                showToast('Foto struk terpasang. Silakan periksa nominal sebelum menyimpan.');
+            if (goalTopUpSource) {
+                goalTopUpSource.innerHTML = wallets.length
+                    ? wallets.map((w) => `<option value="${escapeHtml(w.id)}">${escapeHtml(w.name)} (${escapeHtml(w.type || 'Dompet')} • ${formatIDR(w.balance)})</option>`).join('')
+                    : `<option value="">-- Belum ada dompet, buat di menu Dompet & Rekening --</option>`;
             }
         }
 
@@ -1604,13 +1440,18 @@
         function openGoalTopUpModal(goalId) {
             const goal = (appState.goals || []).find((g) => g.id === goalId);
             if (!goal) return;
+            populateSelectOptions();
             const idEl = document.getElementById('goal-topup-id');
             const subEl = document.getElementById('goal-topup-subtitle');
             const srcEl = document.getElementById('goal-topup-source');
             const amtEl = document.getElementById('goal-topup-amount');
             if (idEl) idEl.value = goal.id;
             if (subEl) subEl.textContent = `${goal.name} • Terkumpul: ${formatIDR(goal.current)}`;
-            if (srcEl) srcEl.value = goal.sourceType || 'Uang Tunai';
+            const wallets = appState.wallets || [];
+            if (srcEl && wallets.length) {
+                const matchedWallet = wallets.find((w) => w.id === goal.sourceWalletId || w.name === goal.sourceType);
+                srcEl.value = matchedWallet ? matchedWallet.id : wallets[0].id;
+            }
             if (amtEl) amtEl.value = '';
             openModal('goal-topup-modal');
         }
@@ -1618,7 +1459,7 @@
         async function submitGoalTopUp(e) {
             e.preventDefault();
             const goalId = document.getElementById('goal-topup-id')?.value || '';
-            const sourceType = document.getElementById('goal-topup-source')?.value || 'Uang Tunai';
+            const selectedWalletId = document.getElementById('goal-topup-source')?.value || '';
             const addAmt = Number(document.getElementById('goal-topup-amount')?.value) || 0;
             if (addAmt <= 0) {
                 showToast('Masukkan nominal saldo yang ingin ditambahkan.', true);
@@ -1628,15 +1469,24 @@
             const goal = goals.find((g) => g.id === goalId);
             if (!goal) return;
 
+            const wallets = appState.wallets || [];
+            const sourceWallet = wallets.find((w) => w.id === selectedWalletId);
+            if (!sourceWallet) {
+                showToast('Pilih dompet yang sudah Anda input terlebih dahulu.', true);
+                return;
+            }
+
             pushRecoverySnapshot('Sebelum Tambah Saldo Target');
+            sourceWallet.balance = (Number(sourceWallet.balance) || 0) - addAmt;
             goal.current = (Number(goal.current) || 0) + addAmt;
-            goal.sourceType = sourceType;
+            goal.sourceWalletId = sourceWallet.id;
+            goal.sourceType = sourceWallet.name;
 
             await saveState(true);
             closeModal('goal-topup-modal');
             populateSelectOptions();
             renderAllViews();
-            showToast(`Saldo ${formatIDR(addAmt)} (${sourceType}) ditambahkan ke "${goal.name}".`);
+            showToast(`Saldo ${formatIDR(addAmt)} dari "${sourceWallet.name}" ditambahkan ke "${goal.name}".`);
         }
 
         function openEditGoalModal(goalId) {
@@ -1906,6 +1756,210 @@
 
         function onMonthFilterChange() {
             renderAllViews();
+        }
+
+        function pushRecoverySnapshot(reason = 'Cadangan Otomatis') {
+            try {
+                if (!Array.isArray(recoverySnapshotsStore[activeSpaceMode])) {
+                    recoverySnapshotsStore[activeSpaceMode] = [];
+                }
+                recoverySnapshotsStore[activeSpaceMode].unshift({
+                    id: `snap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    reason,
+                    savedAt: Date.now(),
+                    txCount: (appState.transactions || []).length,
+                    state: JSON.parse(JSON.stringify(appState))
+                });
+                if (recoverySnapshotsStore[activeSpaceMode].length > 15) {
+                    recoverySnapshotsStore[activeSpaceMode].length = 15;
+                }
+            } catch (err) {
+                console.warn('Snapshot warning:', err);
+            }
+        }
+
+        function setTxType(type) {
+            const validType = ['expense', 'income', 'transfer'].includes(type) ? type : 'expense';
+            const typeInput = document.getElementById('tx-type');
+            if (typeInput) typeInput.value = validType;
+
+            const btnExpense = document.getElementById('tx-type-expense');
+            const btnIncome = document.getElementById('tx-type-income');
+            const btnTransfer = document.getElementById('tx-type-transfer');
+
+            if (btnExpense) {
+                btnExpense.className = validType === 'expense'
+                    ? 'py-2 rounded-lg text-xs font-bold bg-rose-600 text-white'
+                    : 'py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white';
+            }
+            if (btnIncome) {
+                btnIncome.className = validType === 'income'
+                    ? 'py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white'
+                    : 'py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white';
+            }
+            if (btnTransfer) {
+                btnTransfer.className = validType === 'transfer'
+                    ? 'py-2 rounded-lg text-xs font-bold bg-sky-600 text-white'
+                    : 'py-2 rounded-lg text-xs font-bold text-slate-300 hover:text-white';
+            }
+
+            const catGroup = document.getElementById('tx-category-group');
+            const targetGroup = document.getElementById('tx-target-wallet-group');
+            if (catGroup) catGroup.classList.toggle('hidden', validType === 'transfer');
+            if (targetGroup) targetGroup.classList.toggle('hidden', validType !== 'transfer');
+        }
+
+        function openTransactionModal(defaultType = 'expense') {
+            populateSelectOptions();
+            setTxType(defaultType);
+            const amountEl = document.getElementById('tx-amount');
+            const noteEl = document.getElementById('tx-note');
+            const dateEl = document.getElementById('tx-date');
+            if (amountEl) amountEl.value = '';
+            if (noteEl) noteEl.value = '';
+            if (dateEl) dateEl.value = new Date().toISOString().slice(0, 10);
+            clearReceiptAttachment();
+            openModal('tx-modal');
+        }
+
+        async function deleteTransaction(txId) {
+            const list = appState.transactions || [];
+            const target = list.find((t) => t.id === txId);
+            if (!target) return;
+
+            pushRecoverySnapshot('Sebelum Hapus Transaksi');
+            if (target.type === 'transfer') {
+                const srcWallet = (appState.wallets || []).find((w) => w.id === target.walletId);
+                const dstWallet = (appState.wallets || []).find((w) => w.id === target.targetWalletId);
+                const amt = Number(target.amount) || 0;
+                if (srcWallet) srcWallet.balance = (Number(srcWallet.balance) || 0) + amt;
+                if (dstWallet && target.targetWalletId !== target.walletId) {
+                    dstWallet.balance = (Number(dstWallet.balance) || 0) - amt;
+                }
+            }
+
+            appState.transactions = list.filter((t) => t.id !== txId);
+            await saveState(true);
+            populateSelectOptions();
+            renderAllViews();
+            showToast('Transaksi dihapus.');
+        }
+
+        function handleReceiptDragOver(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.getElementById('receipt-dropzone')?.classList.add('dropzone-active');
+        }
+
+        function handleReceiptDragLeave(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.getElementById('receipt-dropzone')?.classList.remove('dropzone-active');
+        }
+
+        function handleReceiptDrop(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.getElementById('receipt-dropzone')?.classList.remove('dropzone-active');
+            const file = e.dataTransfer?.files?.[0];
+            if (file) processReceiptFile(file);
+        }
+
+        function handleReceiptFileSelect(e) {
+            const file = e.target?.files?.[0];
+            if (file) processReceiptFile(file);
+        }
+
+        function clearReceiptAttachment() {
+            currentReceiptDataUrl = '';
+            const fileInput = document.getElementById('receipt-file-input');
+            const previewBox = document.getElementById('receipt-preview-box');
+            const statusText = document.getElementById('receipt-status-text');
+            if (fileInput) fileInput.value = '';
+            if (previewBox) {
+                previewBox.classList.add('hidden');
+                previewBox.classList.remove('flex');
+            }
+            if (statusText) {
+                statusText.textContent = 'Klik pilih foto, tarik file ke kotak, atau tekan Ctrl+V untuk baca otomatis';
+            }
+        }
+
+        async function processReceiptFile(file) {
+            if (!file || !file.type?.startsWith('image/')) {
+                showToast('Harap pilih file gambar struk (JPG/PNG/WebP).', true);
+                return;
+            }
+
+            const statusText = document.getElementById('receipt-status-text');
+            const hintText = document.getElementById('receipt-ocr-hint');
+            const previewBox = document.getElementById('receipt-preview-box');
+            const previewImg = document.getElementById('receipt-preview-img');
+            const fileNameEl = document.getElementById('receipt-file-name');
+
+            if (statusText) statusText.textContent = 'Memindai teks & nominal struk secara otomatis...';
+            if (fileNameEl) fileNameEl.textContent = file.name || 'struk.jpg';
+            if (hintText) hintText.textContent = 'Membaca nominal struk...';
+
+            const reader = new FileReader();
+            reader.onload = async () => {
+                const dataUrl = String(reader.result || '');
+                currentReceiptDataUrl = dataUrl;
+                if (previewImg) previewImg.src = dataUrl;
+                if (previewBox) {
+                    previewBox.classList.remove('hidden');
+                    previewBox.classList.add('flex');
+                }
+
+                try {
+                    if (typeof Tesseract !== 'undefined') {
+                        const result = await Tesseract.recognize(dataUrl, 'ind+eng');
+                        const rawText = result?.data?.text || '';
+                        const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+                        let detectedAmount = 0;
+                        const totalLine = lines.find((l) => /(total|grand\s*total|jumlah|bayar|tunai|tagihan)/i.test(l));
+                        const extractNumber = (str) => {
+                            const matches = str.match(/(\d{1,3}(?:[.,]\d{3})+|\d{4,9})/g);
+                            if (!matches) return 0;
+                            const nums = matches.map((m) => Number(m.replace(/[.,]/g, ''))).filter((n) => n >= 100 && n < 500000000);
+                            return nums.length ? Math.max(...nums) : 0;
+                        };
+
+                        if (totalLine) {
+                            detectedAmount = extractNumber(totalLine);
+                        }
+                        if (!detectedAmount) {
+                            detectedAmount = extractNumber(rawText);
+                        }
+
+                        const merchantLine = lines.find((l) => l.length >= 3 && !/^\d+$/.test(l) && !/(struk|receipt|tanggal|date|kasir|total)/i.test(l));
+                        const amountEl = document.getElementById('tx-amount');
+                        const noteEl = document.getElementById('tx-note');
+
+                        if (detectedAmount > 0 && amountEl && !amountEl.value) {
+                            amountEl.value = String(detectedAmount);
+                        }
+                        if (merchantLine && noteEl && !noteEl.value) {
+                            noteEl.value = merchantLine.slice(0, 60);
+                        }
+
+                        if (hintText) {
+                            hintText.textContent = detectedAmount > 0
+                                ? `Terdeteksi: ${formatIDR(detectedAmount)}`
+                                : 'Foto terpasang — silakan cek nominal';
+                        }
+                        if (statusText) statusText.textContent = 'Pemindaian struk selesai.';
+                    } else if (hintText) {
+                        hintText.textContent = 'Foto terpasang';
+                    }
+                } catch (ocrErr) {
+                    console.warn('OCR warning:', ocrErr);
+                    if (hintText) hintText.textContent = 'Foto terpasang — lengkapi nominal secara manual';
+                    if (statusText) statusText.textContent = 'Foto struk berhasil dilampirkan.';
+                }
+            };
+            reader.readAsDataURL(file);
         }
 
         function navigateTo(viewName) {
